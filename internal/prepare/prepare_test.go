@@ -305,6 +305,50 @@ func TestConflictsAreReviewable(t *testing.T) {
 	}
 }
 
+func TestStripLevelFollowsCheckout(t *testing.T) {
+	// Differential can serve SVN-style diffs with an extra path component.
+	extra := strings.ReplaceAll(strings.ReplaceAll(testPatch, "diff --git a/file.txt b/file.txt", "Index: b/file.txt\n==================================================================="), "a/file.txt", "b/file.txt")
+	doubled := strings.ReplaceAll(strings.ReplaceAll(testPatch, "a/file.txt", "a/a/file.txt"), "b/file.txt", "b/b/file.txt")
+	for _, item := range []struct {
+		name, patch, local, applicability string
+		strip                             int
+		warns                             bool
+	}{
+		{"extra SVN path component", extra, originalFile, "applies", 1, true},
+		{"doubled Git prefixes", doubled, originalFile, "applies", 2, true},
+		{"conflict keeps header level", extra, "different\n", "conflicts", 0, false},
+	} {
+		t.Run(item.name, func(t *testing.T) {
+			cfg := testConfig(t, func(w http.ResponseWriter, req *http.Request) {
+				if req.URL.Query().Get("download") == "true" {
+					_, _ = fmt.Fprint(w, item.patch)
+					return
+				}
+				differentialHandler(w, req)
+			})
+			cfg.Identifier = "D42"
+			putFile(t, filepath.Join(cfg.Repo, "file.txt"), item.local)
+			m, err := Run(context.Background(), cfg)
+			if m != nil {
+				cleanupArtifacts(t, m)
+			}
+			if err != nil || m.Strip != item.strip || m.Applicability != item.applicability {
+				t.Fatalf("wrong strip level or applicability: %+v, %v", m, err)
+			}
+			warnings := strings.Join(m.Warnings, "\n")
+			if strings.Contains(warnings, "headers suggest") != item.warns || (item.warns && !strings.Contains(warnings, fmt.Sprintf("-p%d rather than", item.strip))) {
+				t.Fatalf("strip level warning mismatch: %q", m.Warnings)
+			}
+			if item.applicability == "applies" {
+				data, err := os.ReadFile(filepath.Join(m.Workspace, "file.txt"))
+				if err != nil || string(data) != strings.ReplaceAll(originalFile, "before", "after") {
+					t.Fatalf("wrong proposed file: %q, %v", data, err)
+				}
+			}
+		})
+	}
+}
+
 func TestOutputDirectoryRestrictions(t *testing.T) {
 	cfg := testConfig(t, githubHandler)
 	for _, output := range []string{filepath.Join(cfg.Repo, "artifacts"), cfg.Repo} {

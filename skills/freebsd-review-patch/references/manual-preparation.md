@@ -122,7 +122,9 @@ the raw diff. Do not invent findings from the description alone.
 Inspect patch headers before choosing a path strip count. Git-style
 `a/path` and `b/path` usually use `-p1`. FreeBSD reviews can also download
 SVN-style `Index: path` diffs whose `---` and `+++` paths have no prefix;
-these require `-p0`. Check paths against the repository before applying.
+these require `-p0`. Paths in that form can also keep an extra leading
+component (`Index: b/path`), which requires `-p1`. Check paths against
+the repository before applying.
 Never allow paths outside an isolated review workspace or disable Git's
 unsafe-path protections.
 

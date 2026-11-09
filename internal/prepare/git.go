@@ -189,6 +189,58 @@ func parseNumstat(data []byte) ([]changedFile, error) {
 	return files, nil
 }
 
+// maxStrip bounds the path prefixes tried when a patch does not apply at the
+// level its headers suggest, such as doubled a/a/ and b/b/ Git prefixes.
+const maxStrip = 3
+
+// stripLevel keeps the header level unless the patch applies, or applies in
+// reverse, only at another level. Differential can serve SVN-style diffs whose
+// paths keep an extra leading component ("Index: b/path"), which need -p1.
+func (r *runner) stripLevel(header int) (int, error) {
+	levels := []int{header}
+	for level := 0; level <= maxStrip; level++ {
+		if level != header {
+			levels = append(levels, level)
+		}
+	}
+	for _, reverse := range []bool{false, true} {
+		for _, level := range levels {
+			ok, err := r.checksAt(level, reverse)
+			if err != nil {
+				return 0, err
+			}
+			if ok {
+				if level != header {
+					r.m.Warnings = append(r.m.Warnings, fmt.Sprintf("patch paths need -p%d rather than the -p%d their headers suggest", level, header))
+				}
+				return level, nil
+			}
+		}
+	}
+	return header, nil
+}
+
+// checksAt reports whether every patch path is valid and the patch checks
+// cleanly at level. Only cancellation and timeouts are returned as errors.
+func (r *runner) checksAt(level int, reverse bool) (bool, error) {
+	strip := "-p" + strconv.Itoa(level)
+	stat, err := r.git(r.m.Baseline.Root, "apply", strip, "--numstat", "-z", "--", r.m.Patch)
+	if err == nil {
+		_, err = parseNumstat(stat)
+	}
+	if err == nil {
+		args := []string{"apply", strip, "--check", "--whitespace=nowarn"}
+		if reverse {
+			args = append(args, "--reverse")
+		}
+		_, err = r.git(r.m.Baseline.Root, append(args, "--", r.m.Patch)...)
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false, err
+	}
+	return err == nil, nil
+}
+
 func (r *runner) checkPatch() error {
 	patch, err := os.ReadFile(r.m.Patch)
 	if err != nil {
@@ -196,6 +248,9 @@ func (r *runner) checkPatch() error {
 	}
 	if bytes.HasPrefix(bytes.TrimSpace(patch), []byte("diff --git ")) {
 		r.m.Strip = 1
+	}
+	if r.m.Strip, err = r.stripLevel(r.m.Strip); err != nil {
+		return err
 	}
 	strip := "-p" + strconv.Itoa(r.m.Strip)
 	stat, err := r.git(r.m.Baseline.Root, "apply", strip, "--numstat", "-z", "--", r.m.Patch)

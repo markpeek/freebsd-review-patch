@@ -186,6 +186,12 @@ request/command, and `--max-bytes` defaults to 64 MiB per HTTP response,
 paginated API list, Git command output, or combined source snapshot.
 Run `freebsd-review --help` for all options.
 
+The path strip level follows the patch headers (`-p1` for Git diffs and
+`-p0` for SVN-style diffs) unless the patch applies only at another
+level, as with a Differential download whose paths keep an extra leading
+component (`Index: b/path`). The manifest records the level as `strip`
+and warns when it differs from the headers.
+
 A patch conflict is a successful preparation with
 `"applicability":"conflicts"`; inspect its diagnostics before drawing
 conclusions. Retrieval or validation errors exit nonzero and retain an
