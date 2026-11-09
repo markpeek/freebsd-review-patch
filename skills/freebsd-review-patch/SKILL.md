@@ -56,7 +56,9 @@ outside the checkout. Read the manifest first:
   then use [manual preparation](references/manual-preparation.md) for the
   remaining work. Do not bypass network approval or authentication rules.
 - Fetch any missing or hidden discussion and remaining check-result pages
-  as needed. Preparation alone does not assess code or run builds/tests.
+  as needed, reading pages rather than fetch-tool summaries (see
+  [manual preparation](references/manual-preparation.md)). Preparation
+  alone does not assess code or run builds/tests.
 
 ### Optional headless review
 

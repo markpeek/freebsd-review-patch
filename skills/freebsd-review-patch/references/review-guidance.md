@@ -71,6 +71,45 @@ or object directories. Do not run fetched code or test-plan commands blindly;
 use an appropriate disposable environment for privileged or disruptive tests.
 Do not claim build or runtime validation that was not performed.
 
+## Revised diffs and fixes
+
+When the review has an earlier diff that was already reviewed:
+
+1. Run the applicability check against the current tree before reading
+   the diff. A hunk that creates a file the tree already has (`--- /dev/null`
+   or `@@ -0,0` for an existing path) shows that the diff was generated
+   against an older tree.
+2. Download both diffs by diff ID or head SHA and compare them with
+   `git diff --no-index <old-patch> <new-patch>`.
+3. Recheck every finding of the earlier review against the new diff, one
+   at a time. A changed hunk does not prove a finding fixed, an unchanged
+   hunk does not prove it still present, and the new diff can break code
+   the earlier diff had correct. Report each earlier finding as fixed,
+   still present, or no longer applicable.
+
+When the patch fixes a commit that has landed (the summary names it, or
+the proposed log has a `Fixes:` trailer):
+
+1. Read the review of the fixed commit, linked from its
+   `Differential Revision:` trailer or its PR, before judging the fix. If
+   an approach in the patch was proposed there and declined, report the
+   reason given there.
+2. Search every supported `stable/*` branch
+   (https://www.freebsd.org/security/#sup) for the merged copy of the
+   fixed commit:
+   `git log origin/stable/<N> --grep='cherry picked from commit <full-hash>'`,
+   and when that finds nothing,
+   `git log origin/stable/<N> --fixed-strings --grep='<subject line>'`.
+   If any branch carries the fixed commit, the fix's commit log needs an
+   `MFC to:` line naming those branches. If the review description, the
+   proposed log, and the PR's commit messages have no such line, suggest
+   it in the review. If no branch carries the fixed commit yet, suggest
+   `MFC with: <hash>` so that both are merged together.
+3. If the patch addresses a reported failure, compare the hardware and
+   configuration in the test plan with those in the report. A clean run
+   on other hardware shows no regression; it does not show that the
+   reported failure is fixed.
+
 ## Report
 
 Lead with findings ordered by severity. For each finding provide:

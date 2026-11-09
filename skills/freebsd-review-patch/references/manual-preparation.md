@@ -36,6 +36,13 @@ read-only service tools when sufficient; otherwise use HTTP, browsing, or
 an installed GitHub CLI. Save patch bytes in a task-specific temporary
 directory; a rendered or truncated web view is not a usable patch file.
 
+Some fetch tools return a model-written summary of a page instead of the
+page. Use such a summary only to locate a review, a diff ID, or a URL.
+Take patch content, commit hashes, diff IDs, and the content and order of
+comments from the raw download, the API response, or the page text, and
+verify each commit hash in the repository. Read the discussion to its
+last comment; an unresolved objection is often in the final comments.
+
 ### Differential
 
 1. Open `https://reviews.freebsd.org/D<digits>` using available read-only
