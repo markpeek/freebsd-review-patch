@@ -82,7 +82,7 @@ make -j4 buildkernel KERNCONF=GENERIC
 
 # Run the relevant installed test subtree and inspect its results.
 kyua test -k /usr/tests/usr.bin/example/Kyuafile
-kyua report
+kyua report --results-file=/usr/tests/usr.bin/example
 
 # Check the working diff for whitespace errors.
 git diff --check
@@ -97,6 +97,12 @@ as a routine check for a small change.
 - Inspect a component's test Makefile before using `make check`. Ensure
   tests exercise newly built binaries or the changed kernel; installed
   `/usr/tests` may otherwise exercise an older system.
+- Without `--results-file`, `kyua report` reads the latest results of the
+  test suite rooted at the current directory, not those of the last
+  `kyua test` run. Pass the directory that holds the `Kyuafile`.
+- `ATF_TESTS_SH` sources are built into test programs with an `atf-sh`
+  interpreter line. Run the built or installed program; a `.sh` source
+  copied into `/usr/tests` is an invalid test program.
 - Add regression coverage for behavior changes where practical, using
   existing ATF/Kyua conventions and test registration. Include failure and
   cleanup paths when relevant.
