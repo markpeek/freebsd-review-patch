@@ -40,6 +40,10 @@ Preserve unrelated changes, including untracked files.
 - Follow `style(9)` (`share/man/man9/style.9`) for native C code and the
   surrounding subsystem's conventions. Use tabs for indentation and keep
   lines near 80 columns where practical. Avoid unrelated formatting churn.
+- When `clang-format` is available, format changed lines of native code
+  with `git clang-format`, which applies the root `.clang-format`. Where
+  its output, `checkstyle9.pl`, and `style(9)` disagree, follow `style(9)`
+  and the surrounding code.
 - Follow `style.Makefile(5)`, `style.mdoc(5)`, and `style.lua(9)` for those
   file types. Base shell scripts use FreeBSD `/bin/sh`; avoid Bash extensions
   and GNU-specific utility assumptions.
@@ -47,6 +51,21 @@ Preserve unrelated changes, including untracked files.
   Follow `CONTRIBUTING.md` for changes that belong upstream.
 - Change generator inputs rather than only generated outputs. Inspect the
   relevant Makefiles and regenerate derived files with the documented tools.
+- After changing `sys/kern/syscalls.master`, run `make sysent` from the
+  source root; it also regenerates the 32-bit compatibility files under
+  `sys/compat/freebsd32/`. A system call allowed in capability mode
+  carries `CAPENABLED` in its `syscalls.master` entry.
+- Register added, removed, and renamed files: test programs in their
+  directory's Makefile (`ATF_TESTS_*`, `PLAIN_TESTS_*`, `TAP_TESTS_*`,
+  `GTESTS`); new test directories in `etc/mtree/BSD.tests.dist` and in
+  the parent Makefile (`TESTS_SUBDIRS`, or `HAS_TESTS=` with
+  `SUBDIR.${MK_TESTS}+= tests`); kernel sources in `sys/conf/files*` or
+  the module Makefile under `sys/modules/`; removed installed files,
+  libraries, and directories in `ObsoleteFiles.inc`; manual pages in
+  `MAN` and their additional names in `MLINKS`.
+- Edit these lists in the current checkout rather than copying them from
+  another revision. Check that `git diff` removes no entry for a file the
+  change keeps.
 - Preserve userland ABI, kernel interfaces, on-disk formats, and documented
   behavior unless the task requires a change. Inspect compatibility paths,
   architecture assumptions, and callers when changing shared interfaces.
@@ -104,8 +123,9 @@ as a routine check for a small change.
   interpreter line. Run the built or installed program; a `.sh` source
   copied into `/usr/tests` is an invalid test program.
 - Add regression coverage for behavior changes where practical, using
-  existing ATF/Kyua conventions and test registration. Include failure and
-  cleanup paths when relevant.
+  existing ATF/Kyua conventions and the registration listed under
+  Implementation and style. Include failure and cleanup paths when
+  relevant.
 - Run `tools/build/checkstyle9.pl` on relevant source diffs as described
   in `CONTRIBUTING.md`; review findings against the style guide.
 - For manual page changes, run `mandoc -Tlint` and, when available, `igor`.
