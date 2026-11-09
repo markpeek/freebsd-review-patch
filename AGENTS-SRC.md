@@ -151,3 +151,10 @@ as a routine check for a small change.
 - Report what was tested, the relevant configuration, and results. State
   unavailable checks and remaining limitations explicitly; a successful
   compile alone does not establish runtime correctness.
+
+## Security issues
+
+If the work finds a vulnerability in code that the tree already contains,
+report it to the user and keep it out of public reviews, pull requests,
+issues, and commit messages. FreeBSD receives such reports privately at
+secteam@FreeBSD.org (https://www.freebsd.org/security/).
