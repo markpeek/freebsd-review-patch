@@ -19,6 +19,48 @@ Choose checks relevant to the affected subsystem:
 - ABI/API and on-disk compatibility, 32-bit and architecture assumptions,
   kernel options, module builds, and base-system build/test registration.
 
+Run these checks when the patch contains the matching change:
+
+- Removed list entries. In Makefiles, `etc/mtree/*.dist`,
+  `sys/conf/files*`, and `ObsoleteFiles.inc`, check every removed (`-`)
+  line that is not re-added in edited form in the same hunk. If it names a
+  file, directory, test, or option that the patch does not delete or
+  rename, find the commit that added it with
+  `git log -n 1 --format='%h %s' -S'<entry>' -- <file>` and report the
+  removal: a diff generated against an outdated copy of a shared file
+  deletes the entries added since that copy and still applies cleanly.
+  Removed lines in source code are part of the change; review them as
+  code.
+- Build and install registration. For each file the patch adds, removes,
+  or renames, check the matching entry:
+  - A test program is listed in its directory's Makefile under the
+    variable for its language and framework: `ATF_TESTS_C`,
+    `ATF_TESTS_CXX`, `ATF_TESTS_SH`, `ATF_TESTS_PYTEST`, `PLAIN_TESTS_*`,
+    `TAP_TESTS_*`, or `GTESTS` (`share/mk/*.test.mk`).
+  - A new test directory has an entry in `etc/mtree/BSD.tests.dist` and is
+    listed in its parent Makefile: `TESTS_SUBDIRS` under `tests/`, or
+    `HAS_TESTS=` with `SUBDIR.${MK_TESTS}+= tests` for a component's
+    `tests` directory.
+  - A new kernel source file is listed in `sys/conf/files`,
+    `sys/conf/files.<arch>`, or its module Makefile under `sys/modules/`.
+  - A removed installed file, library, or directory is listed in
+    `ObsoleteFiles.inc` under `OLD_FILES`, `OLD_LIBS`, or `OLD_DIRS`, as
+    the header of that file describes.
+  - A new manual page is listed in its Makefile's `MAN`, and every other
+    name it documents is listed in `MLINKS`.
+- Changed meaning of a value. If the patch changes what a value means,
+  such as an identifier translated into another namespace, a unit, or a
+  byte order, list every function that receives that value and check that
+  each expects the new meaning. A lookup that compares against the old
+  meaning fails or finds the wrong object.
+- Build before and after. When the review mode permits builds, build the
+  directories the patch touches on the current tree and with the patch
+  applied, using the tree's own warning flags (`WARNS>=2` and the kernel's
+  `CWARNFLAGS` include `-Wall`), and compare the two warning lists. Report
+  every new warning. A `switch` without `default` that misses a new `enum`
+  value (`-Wswitch`), an unused variable, or a missing prototype marks a
+  place the patch did not update. The diff shows only what was changed.
+
 Follow FreeBSD's local style and build guidance. Keep style nits separate
 from defects, and avoid findings about pre-existing unrelated behavior.
 Run focused checks or reproductions when they resolve a real uncertainty,
