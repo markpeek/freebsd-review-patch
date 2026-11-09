@@ -43,6 +43,29 @@ Lead with findings ordered by severity. For each finding provide:
   change to the failure. State necessary configuration or assumptions.
   Offer a focused correction when supported by the analysis.
 
+A finding is security-relevant when it allows memory corruption or
+information disclosure reachable from userland or the network, or crosses
+a privilege, credential, jail, or Capsicum boundary. Start its title with
+`Security:`.
+
+For a review run locally before the change is committed, with findings
+reported in chat, determine where the vulnerable code is:
+
+- The defect is in lines the patch adds: it exists only in the proposal.
+  Report it like any other finding.
+- The defect is in code the tree already contains, such as unchanged
+  context, callers, or code the patch only makes reachable: it affects
+  installed systems. Run `git grep` for the vulnerable code on `origin/main`
+  and on each supported `origin/stable/*` and `origin/releng/*` branch
+  (https://www.freebsd.org/security/#sup) and name the branches that
+  contain it. State that it belongs to the FreeBSD Security Team
+  (secteam@FreeBSD.org). Do not put it in a review comment, PR comment,
+  commit message, or other public text.
+
+For a review of a committed change, or a review whose findings go to
+reviews.freebsd.org or GitHub, report a security-relevant finding to the
+user only and ask how to route it.
+
 After findings, briefly identify the review URL and Differential diff ID or
 GitHub PR number and head/base SHAs, baseline HEAD and relevant local
 changes, applicability result, validation performed, and material limitations
