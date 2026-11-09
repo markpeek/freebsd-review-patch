@@ -127,7 +127,19 @@ as a routine check for a small change.
   Implementation and style. Include failure and cleanup paths when
   relevant.
 - Run `tools/build/checkstyle9.pl` on relevant source diffs as described
-  in `CONTRIBUTING.md`; review findings against the style guide.
+  in `CONTRIBUTING.md`; review findings against the style guide. Every
+  run begins with the same "highly experimental" warning, which is not a
+  finding. Fix each reported error or document the exception as
+  `CONTRIBUTING.md` requires; code that keeps the style of the source it
+  was imported from is the expected exception.
+- Test kernel changes on a kernel with `INVARIANTS` and `WITNESS`.
+  `GENERIC` on `main` enables them through `sys/conf/std.debug`; on stable
+  branches it does not, so include `std.debug` in the kernel configuration.
+- To produce a compilation database for a source build, point the build
+  at a directory whose compiler programs are wrappers that log their
+  arguments (with `tools/build/make.py`, through `--cross-bindir`).
+  `LD_PRELOAD` tracers such as `bear` have produced an empty database for
+  `buildkernel` run through `make.py`.
 - For manual page changes, run `mandoc -Tlint` and, when available, `igor`.
   For shell changes, run an appropriate syntax check such as `sh -n`.
 - Use a disposable VM or other suitable isolated test environment for
