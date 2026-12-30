@@ -2,6 +2,7 @@ package review
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -46,5 +47,29 @@ func TestFindingPatchSides(t *testing.T) {
 				t.Fatalf("anchoring: want %t, got %d anchored and %d unanchored", tc.anchored, len(parsed.Findings), len(parsed.Unanchored))
 			}
 		})
+	}
+}
+
+// TestFindingPathNormalization keeps a finding that cites the absolute path
+// of a checkout file, and rejects paths that name no file.
+func TestFindingPathNormalization(t *testing.T) {
+	m := preparedFixture(t)
+	absolute := strings.Replace(validReport, `"path":"file.go"`, `"path":"`+m.Baseline.Root+`/file.go"`, 1)
+	report, err := parseReport([]byte(absolute), m, 1<<20)
+	if err != nil || len(report.Findings) != 1 || report.Findings[0].Path != "file.go" {
+		t.Fatalf("absolute checkout path not made relative: %+v, %v", report, err)
+	}
+	for _, bad := range []string{".", "..", "/etc/passwd", m.Baseline.Root + "/../x"} {
+		data := strings.Replace(validReport, `"path":"file.go"`, `"path":"`+bad+`"`, 1)
+		if _, err := parseReport([]byte(data), m, 1<<20); err == nil {
+			t.Errorf("accepted finding path %q", bad)
+		}
+	}
+}
+
+func TestParseHunksCRLF(t *testing.T) {
+	hunks := parseHunks("diff --git a/x.c b/x.c\r\n--- a/x.c\r\n+++ b/x.c\r\n@@ -1,2 +1,2 @@\r\n a\r\n-b\r\n+c\r\n", 1)
+	if !inHunk(hunks["new"]["x.c"], 2, 2) || !inHunk(hunks["old"]["x.c"], 1, 2) {
+		t.Fatalf("CRLF patch hunks not parsed: %+v", hunks)
 	}
 }

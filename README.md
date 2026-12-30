@@ -355,7 +355,8 @@ The saved manifest's optional `analysis` object records reviewer, requested mode
 whether web search was enabled as `web_search`,
 timestamps, artifact paths, state, finding count, the selected check files
 as `check_paths`, and, when nonzero, `security_count` and `unanchored_count`.
-Findings must include priority, a repository-relative path, a valid line
+Findings must include priority, a repository-relative path (an absolute
+path inside the checkout or workspace is made relative), a valid line
 range and patch side, description, and evidence; a review missing any of
 these fails. The request lists the patch hunk ranges. A finding in an
 unchanged file or outside the hunks on its side does not fail the review:

@@ -205,6 +205,9 @@ func TestReviewerProcess(t *testing.T) {
 				}
 			}
 		}
+		if mode == "recovered-error" {
+			_, _ = fmt.Fprintln(os.Stdout, `{"type":"error","message":"Reconnecting... 1/5"}`)
+		}
 		if mode == "reported-error" {
 			_, _ = fmt.Fprintln(os.Stdout, `{"type":"turn.failed"}`)
 		} else {
@@ -337,6 +340,17 @@ func TestWebSearchEnabled(t *testing.T) {
 				t.Fatalf("manifest does not record web search: %+v, %v", loaded.Analysis, err)
 			}
 		})
+	}
+}
+
+// TestCodexRecoveredError accepts a turn that completes after an error
+// event Codex recovered from.
+func TestCodexRecoveredError(t *testing.T) {
+	fakeReviewers(t)
+	t.Setenv("FREEBSD_REVIEW_TEST_MODE", "recovered-error")
+	m := preparedFixture(t)
+	if err := Run(context.Background(), reviewerConfig("codex"), m); err != nil || m.Analysis.State != "complete" {
+		t.Fatalf("recovered error failed the review: %v", err)
 	}
 }
 

@@ -161,7 +161,15 @@ func parseReport(data []byte, m *prepare.Manifest, maxBytes int64) (*Report, err
 		if finding.Priority != "P0" && finding.Priority != "P1" && finding.Priority != "P2" && finding.Priority != "P3" {
 			return nil, errors.New("invalid finding priority")
 		}
-		if finding.Path == "" || path.IsAbs(finding.Path) || path.Clean(finding.Path) != finding.Path || strings.HasPrefix(finding.Path, "../") {
+		// Reviewers sometimes cite the absolute path they read; keep the
+		// finding by making a path inside the checkout or workspace relative.
+		for _, root := range []string{m.Baseline.Root, m.Workspace} {
+			if root != "" && strings.HasPrefix(finding.Path, root+"/") {
+				finding.Path = strings.TrimPrefix(finding.Path, root+"/")
+				break
+			}
+		}
+		if finding.Path == "" || finding.Path == "." || finding.Path == ".." || path.IsAbs(finding.Path) || path.Clean(finding.Path) != finding.Path || strings.HasPrefix(finding.Path, "../") {
 			return nil, errors.New("finding must reference a repository-relative path")
 		}
 		if finding.StartLine < 1 || finding.EndLine < finding.StartLine || (finding.Side != "new" && finding.Side != "old") {
@@ -270,6 +278,7 @@ func parseHunks(patch string, strip int) map[string]map[string][]lineRange {
 		return header
 	}
 	for _, line := range strings.Split(patch, "\n") {
+		line = strings.TrimSuffix(line, "\r")
 		if remainOld > 0 || remainNew > 0 {
 			switch {
 			case strings.HasPrefix(line, "-"):

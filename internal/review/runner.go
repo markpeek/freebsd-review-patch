@@ -221,7 +221,11 @@ func Run(ctx context.Context, cfg Config, m *prepare.Manifest) (resultErr error)
 		a.Security = &security
 		cfg.progress(fmt.Sprintf("Review has %d security-relevant findings or notes; do not post it publicly as is.", security))
 	}
-	cfg.progress(fmt.Sprintf("Review complete: %d findings. Report: %s", count, reportPath))
+	if len(report.Unanchored) > 0 {
+		cfg.progress(fmt.Sprintf("Review complete: %d findings in the patch hunks, %d outside them. Report: %s", count, len(report.Unanchored), reportPath))
+	} else {
+		cfg.progress(fmt.Sprintf("Review complete: %d findings. Report: %s", count, reportPath))
+	}
 	return nil
 }
 
@@ -428,7 +432,9 @@ func codexCompleted(name string, maxBytes int64) error {
 	defer func() { _ = file.Close() }()
 	scanner := bufio.NewScanner(io.LimitReader(file, maxBytes))
 	scanner.Buffer(make([]byte, 4096), int(maxBytes))
-	complete := false
+	// An "error" event alone is not fatal: Codex also reports problems it
+	// recovers from, such as a reconnect, before completing the turn.
+	complete, failed := false, false
 	for scanner.Scan() {
 		var event struct {
 			Type string `json:"type"`
@@ -436,15 +442,20 @@ func codexCompleted(name string, maxBytes int64) error {
 		if err := json.Unmarshal(scanner.Bytes(), &event); err != nil {
 			return errors.New("codex returned invalid event JSON; inspect the saved logs")
 		}
-		if event.Type == "error" || event.Type == "turn.failed" {
+		switch event.Type {
+		case "turn.failed":
 			return fmt.Errorf("codex reported a failed turn%s; inspect the saved logs", reported("codex", name, maxBytes))
-		}
-		if event.Type == "turn.completed" {
+		case "error":
+			failed = true
+		case "turn.completed":
 			complete = true
 		}
 	}
 	if err := scanner.Err(); err != nil {
 		return err
+	}
+	if !complete && failed {
+		return fmt.Errorf("codex reported an error%s; inspect the saved logs", reported("codex", name, maxBytes))
 	}
 	if !complete {
 		return errors.New("codex did not report a completed turn; inspect the saved logs")

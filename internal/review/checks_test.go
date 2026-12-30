@@ -98,7 +98,7 @@ func TestCheckSelection(t *testing.T) {
 		{"structure member", "@@ -10,6 +10,7 @@ struct foo {\n \tint a;\n+\tint b;\n", []string{"include/foo.h"}, []string{"build-and-tests.md", "c-and-libc.md"}},
 		{"Linux system call table", "+\t\tint fd\n", []string{"sys/compat/linux/syscalls.master"}, []string{"locking-and-concurrency.md", "syscalls.md"}},
 		{"devfs rules", "+\tx = 1;\n", []string{"sys/fs/devfs/devfs_rule.c"}, []string{"c-and-libc.md", "credentials-and-jails.md", "io-and-parsing.md", "locking-and-concurrency.md"}},
-		{"renamed driver", "+\tm = m_pullup(m, sizeof(*ip));\n", []string{"sys/dev/foo/foo.c", "sys/dev/bar/bar.c"}, []string{"c-and-libc.md", "io-and-parsing.md", "locking-and-concurrency.md"}},
+		{"renamed out of the kernel", "+text\n", []string{"sys/kern/kern_jail.c", "share/examples/jail.txt"}, []string{"c-and-libc.md", "credentials-and-jails.md", "locking-and-concurrency.md"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := checkManifest(t, tc.paths, tc.patch)
