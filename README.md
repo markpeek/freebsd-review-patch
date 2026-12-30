@@ -288,6 +288,16 @@ workspace remains unsuitable for builds. Model inference still consumes
 tokens and may incur costs; moving it into a child process does not guarantee
 lower total token usage.
 
+A headless review cannot ask how to route a security-relevant finding. It
+titles a defect in lines the patch adds `Security: ...` and records a
+defect in code the tree already contains only under `security_notes` in
+`findings.json`, outside the patch-line findings. When either is present,
+`review.md` opens with a notice that the report is not for public posting
+as is, stderr progress says so, and the manifest records `security_count`.
+Remove that material before sharing a report on reviews.freebsd.org or
+GitHub; vulnerabilities in existing code belong to the FreeBSD Security
+Team.
+
 Each attempt creates a separate `analysis-<reviewer>-<random>/` directory:
 
 - `prompt.txt` and `schema.json`: the exact request and findings schema.
@@ -296,10 +306,12 @@ Each attempt creates a separate `analysis-<reviewer>-<random>/` directory:
 - `response.json`: Codex's raw final structured response, when produced.
 - `findings.json`: the validated common findings format.
 - `review.md`: a rendered report with review version, baseline,
-  applicability, findings, validation, limitations, and preparation warnings.
+  applicability, findings, security notes, validation, limitations, and
+  preparation warnings.
 
 The saved manifest's optional `analysis` object records reviewer, requested model,
-timestamps, artifact paths, state, and finding count. Findings must include
+timestamps, artifact paths, state, finding count, and, when nonzero,
+`security_count`. Findings must include
 priority, a changed repository path, a line range inside a patch hunk on the
 stated side, description, and evidence. Structural validation does not prove the findings are correct.
 

@@ -90,6 +90,7 @@ type Analysis struct {
 	Findings    string `json:"findings_path,omitempty"`
 	Report      string `json:"report_path,omitempty"`
 	Count       *int   `json:"finding_count,omitempty"`
+	Security    *int   `json:"security_count,omitempty"`
 	StartedAt   string `json:"started_at"`
 	FinishedAt  string `json:"finished_at,omitempty"`
 	Error       string `json:"error,omitempty"`

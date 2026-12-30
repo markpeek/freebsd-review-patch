@@ -34,10 +34,27 @@ type Finding struct {
 }
 
 type Report struct {
-	Summary     string    `json:"summary"`
-	Findings    []Finding `json:"findings"`
-	Validation  []string  `json:"validation"`
-	Limitations []string  `json:"limitations"`
+	Summary       string    `json:"summary"`
+	Findings      []Finding `json:"findings"`
+	SecurityNotes []string  `json:"security_notes"`
+	Validation    []string  `json:"validation"`
+	Limitations   []string  `json:"limitations"`
+}
+
+// securityPrefix marks a security-relevant finding title, as the shared
+// review guidance requires.
+const securityPrefix = "Security:"
+
+// SecurityCount counts security-relevant findings and notes. A report with any
+// must not be posted publicly as is.
+func (r *Report) SecurityCount() int {
+	count := len(r.SecurityNotes)
+	for _, finding := range r.Findings {
+		if strings.HasPrefix(finding.Title, securityPrefix) {
+			count++
+		}
+	}
+	return count
 }
 
 func readFile(name string, limit int64) ([]byte, error) {
@@ -74,7 +91,7 @@ func requiredObject(data []byte, keys ...string) error {
 }
 
 func parseReport(data []byte, m *prepare.Manifest, maxBytes int64) (*Report, error) {
-	if err := requiredObject(data, "summary", "findings", "validation", "limitations"); err != nil {
+	if err := requiredObject(data, "summary", "findings", "security_notes", "validation", "limitations"); err != nil {
 		return nil, err
 	}
 	var report Report
@@ -83,8 +100,8 @@ func parseReport(data []byte, m *prepare.Manifest, maxBytes int64) (*Report, err
 	if err := decoder.Decode(&report); err != nil {
 		return nil, fmt.Errorf("invalid findings JSON: %w", err)
 	}
-	if strings.TrimSpace(report.Summary) == "" || report.Findings == nil || report.Validation == nil || report.Limitations == nil {
-		return nil, errors.New("review output requires a summary and non-null findings, validation, and limitations arrays")
+	if strings.TrimSpace(report.Summary) == "" || report.Findings == nil || report.SecurityNotes == nil || report.Validation == nil || report.Limitations == nil {
+		return nil, errors.New("review output requires a summary and non-null findings, security_notes, validation, and limitations arrays")
 	}
 	filesJSON, err := readFile(m.Files, maxBytes)
 	if err != nil {
@@ -138,10 +155,10 @@ func parseReport(data []byte, m *prepare.Manifest, maxBytes int64) (*Report, err
 			return nil, errors.New("finding requires a title, description, and evidence")
 		}
 	}
-	for _, list := range [][]string{report.Validation, report.Limitations} {
+	for _, list := range [][]string{report.SecurityNotes, report.Validation, report.Limitations} {
 		for _, item := range list {
 			if strings.TrimSpace(item) == "" {
-				return nil, errors.New("validation and limitation entries must not be empty")
+				return nil, errors.New("security note, validation, and limitation entries must not be empty")
 			}
 		}
 	}
@@ -252,6 +269,13 @@ func renderReport(m *prepare.Manifest, report *Report) string {
 		fmt.Fprintf(&out, "PR base: %s\n\nPR head: %s\n\n", m.Review.Base, m.Review.Head)
 	}
 	fmt.Fprintf(&out, "Baseline: %s (%s, local changes: %t)\n\nPatch SHA-256: %s\n\nApplicability: %s\n\n", m.Baseline.Head, m.Baseline.Branch, m.Baseline.Dirty, m.SHA256, m.Applicability)
+	if report.SecurityCount() > 0 {
+		out.WriteString("> **Not for public posting as is.** This report has security-relevant\n" +
+			"> findings (titles starting with `" + securityPrefix + "`) or security notes.\n" +
+			"> Keep them out of public reviews, pull requests, and commit messages.\n" +
+			"> Defects in code the tree already contains belong to the FreeBSD\n" +
+			"> Security Team (secteam@FreeBSD.org).\n\n")
+	}
 	out.WriteString(report.Summary + "\n\n")
 	if len(report.Findings) == 0 {
 		out.WriteString("No actionable defects were reported.\n\n")
@@ -265,7 +289,7 @@ func renderReport(m *prepare.Manifest, report *Report) string {
 	for _, section := range []struct {
 		name  string
 		items []string
-	}{{"Validation", report.Validation}, {"Limitations", report.Limitations}, {"Preparation warnings", m.Warnings}} {
+	}{{"Security notes on existing code", report.SecurityNotes}, {"Validation", report.Validation}, {"Limitations", report.Limitations}, {"Preparation warnings", m.Warnings}} {
 		if len(section.items) > 0 {
 			out.WriteString("## " + section.name + "\n\n")
 			for _, item := range section.items {

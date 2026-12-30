@@ -22,7 +22,9 @@ Choose one preparation path; both lead to the same code-review workflow.
 If the user supplies a preparation manifest, verify its review version and
 baseline and reuse its artifacts rather than preparing again. If its
 `analysis.state` is `complete`, read the saved findings and report, including
-validation and limitations. Attribute them to the selected reviewer and
+security notes, validation, and limitations. If `analysis.security_count` is
+set, route those items as the review guidance describes for security-relevant
+findings. Attribute them to the selected reviewer and
 distinguish any additional investigation you perform. An analysis error or
 missing result does not mean no defects were found.
 

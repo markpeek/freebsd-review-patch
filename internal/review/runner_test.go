@@ -18,7 +18,7 @@ import (
 	"github.com/markpeek/freebsd-review-patch/internal/prepare"
 )
 
-const validReport = `{"summary":"The patch introduces a division-by-zero regression.","findings":[{"priority":"P2","title":"Preserve the zero-divisor guard","path":"file.go","start_line":4,"end_line":4,"side":"new","description":"Calling Divide(0) now panics.","evidence":"The patch removes the x == 0 check before 10 / x.","suggestion":"Retain the guard."}],"validation":["Inspected the changed function and patch."],"limitations":["Build and runtime validation were not performed."]}`
+const validReport = `{"summary":"The patch introduces a division-by-zero regression.","findings":[{"priority":"P2","title":"Preserve the zero-divisor guard","path":"file.go","start_line":4,"end_line":4,"side":"new","description":"Calling Divide(0) now panics.","evidence":"The patch removes the x == 0 check before 10 / x.","suggestion":"Retain the guard."}],"security_notes":[],"validation":["Inspected the changed function and patch."],"limitations":["Build and runtime validation were not performed."]}`
 
 func writeTestFile(t *testing.T, path, content string) {
 	t.Helper()
@@ -167,7 +167,9 @@ func TestReviewerProcess(t *testing.T) {
 	result := validReport
 	switch mode {
 	case "empty":
-		result = `{"summary":"No actionable defects found.","findings":[],"validation":[],"limitations":["Inspection only."]}`
+		result = `{"summary":"No actionable defects found.","findings":[],"security_notes":[],"validation":[],"limitations":["Inspection only."]}`
+	case "security":
+		result = securityReport
 	case "malformed":
 		result = `{}`
 	}
@@ -237,7 +239,7 @@ func TestHeadlessReview(t *testing.T) {
 				t.Fatal(err)
 			}
 			joined := strings.Join(captured.Args, " ")
-			if !strings.Contains(joined, "test-model") || captured.Nested != "1" || captured.Token != "" || !strings.Contains(captured.Input, m.Patch) || !strings.Contains(captured.Input, "Shared review guidance") {
+			if !strings.Contains(joined, "test-model") || captured.Nested != "1" || captured.Token != "" || !strings.Contains(captured.Input, m.Patch) || !strings.Contains(captured.Input, "Shared review guidance") || !strings.Contains(captured.Input, "security_notes") {
 				t.Fatalf("reviewer request missing context or controls: %s", request)
 			}
 			if backend == "codex" && (!strings.Contains(joined, "--sandbox read-only") || !strings.Contains(joined, `approval_policy="never"`) || !strings.Contains(joined, "--ignore-user-config") || !strings.Contains(joined, "--ignore-rules")) {
@@ -301,6 +303,67 @@ func TestReviewerFailures(t *testing.T) {
 	}
 }
 
+// securityReport has a security finding in patch lines and a note about code
+// the tree already contains.
+var securityReport = strings.Replace(strings.Replace(validReport,
+	`"title":"Preserve the zero-divisor guard"`, `"title":"Security: Preserve the zero-divisor guard"`, 1),
+	`"security_notes":[]`, `"security_notes":["Divide's caller in other.go trusts an unchecked length."]`, 1)
+
+func TestSecurityFindingsMarkReport(t *testing.T) {
+	m := preparedFixture(t)
+	for _, tc := range []struct {
+		name, data string
+		count      int
+	}{
+		{"ordinary findings", validReport, 0},
+		{"security finding and note", securityReport, 2},
+		{"security note only", strings.Replace(validReport, `"security_notes":[]`, `"security_notes":["Existing code."]`, 1), 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			report, err := parseReport([]byte(tc.data), m, 1<<20)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if report.SecurityCount() != tc.count {
+				t.Fatalf("security count: want %d, got %d", tc.count, report.SecurityCount())
+			}
+			text := renderReport(m, report)
+			if strings.Contains(text, "Not for public posting") != (tc.count > 0) {
+				t.Fatalf("public-posting notice mismatch:\n%s", text)
+			}
+			if strings.Contains(text, "## Security notes on existing code") != (len(report.SecurityNotes) > 0) {
+				t.Fatalf("security notes section mismatch:\n%s", text)
+			}
+		})
+	}
+}
+
+func TestHeadlessSecurityReview(t *testing.T) {
+	fakeReviewers(t)
+	t.Setenv("FREEBSD_REVIEW_TEST_MODE", "security")
+	m := preparedFixture(t)
+	var progress []string
+	cfg := reviewerConfig("claude")
+	cfg.Progress = func(message string) { progress = append(progress, message) }
+	if err := Run(context.Background(), cfg, m); err != nil {
+		t.Fatal(err)
+	}
+	if m.Analysis.Security == nil || *m.Analysis.Security != 2 {
+		t.Fatalf("security count not recorded: %+v", m.Analysis)
+	}
+	if !strings.Contains(strings.Join(progress, "\n"), "do not post it publicly") {
+		t.Fatalf("no security progress message: %q", progress)
+	}
+	data, err := os.ReadFile(m.Analysis.Report)
+	if err != nil || !strings.Contains(string(data), "Not for public posting") || !strings.Contains(string(data), "trusts an unchecked length") {
+		t.Fatalf("report lacks security notice or note: %s, %v", data, err)
+	}
+	loaded, err := prepare.LoadManifest(m.ManifestPath, 1<<20)
+	if err != nil || loaded.Analysis.Security == nil || *loaded.Analysis.Security != 2 {
+		t.Fatalf("saved manifest lacks security count: %+v, %v", loaded.Analysis, err)
+	}
+}
+
 func TestNoFindingsAndStaleManifest(t *testing.T) {
 	fakeReviewers(t)
 	t.Setenv("FREEBSD_REVIEW_TEST_MODE", "empty")
@@ -308,7 +371,7 @@ func TestNoFindingsAndStaleManifest(t *testing.T) {
 	if err := Run(context.Background(), reviewerConfig("claude"), m); err != nil {
 		t.Fatal(err)
 	}
-	if m.Analysis.Count == nil || *m.Analysis.Count != 0 {
+	if m.Analysis.Count == nil || *m.Analysis.Count != 0 || m.Analysis.Security != nil {
 		t.Fatal("empty review was not successful")
 	}
 	writeTestFile(t, filepath.Join(m.Baseline.Root, "file.go"), "changed\n")
@@ -348,7 +411,10 @@ func TestWorkspaceVerificationAroundReview(t *testing.T) {
 func TestInvalidFindings(t *testing.T) {
 	m := preparedFixture(t)
 	for _, data := range []string{
-		`{}`, `{"summary":"ok","findings":null,"validation":[],"limitations":[]}`,
+		`{}`, `{"summary":"ok","findings":null,"security_notes":[],"validation":[],"limitations":[]}`,
+		strings.Replace(validReport, `"security_notes":[],`, ``, 1),
+		strings.Replace(validReport, `"security_notes":[]`, `"security_notes":null`, 1),
+		strings.Replace(validReport, `"security_notes":[]`, `"security_notes":[" "]`, 1),
 		strings.Replace(validReport, `"path":"file.go"`, `"path":"../outside"`, 1),
 		strings.Replace(validReport, `"start_line":4`, `"start_line":0`, 1),
 		strings.Replace(validReport, `"P2"`, `"P9"`, 1),
@@ -471,9 +537,9 @@ func TestFindingHunkRanges(t *testing.T) {
 func TestFindingsSortedByPriority(t *testing.T) {
 	m := preparedFixture(t)
 	finding := func(priority string) string {
-		return strings.Replace(validReport[strings.Index(validReport, `{"priority"`):strings.Index(validReport, `],"validation"`)], `"P2"`, `"`+priority+`"`, 1)
+		return strings.Replace(validReport[strings.Index(validReport, `{"priority"`):strings.Index(validReport, `],"security_notes"`)], `"P2"`, `"`+priority+`"`, 1)
 	}
-	data := `{"summary":"s","findings":[` + finding("P3") + `,` + finding("P0") + `,` + finding("P2") + `],"validation":[],"limitations":[]}`
+	data := `{"summary":"s","findings":[` + finding("P3") + `,` + finding("P0") + `,` + finding("P2") + `],"security_notes":[],"validation":[],"limitations":[]}`
 	report, err := parseReport([]byte(data), m, 1<<20)
 	if err != nil {
 		t.Fatal(err)

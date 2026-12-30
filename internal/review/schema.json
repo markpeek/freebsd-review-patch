@@ -1,11 +1,12 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["summary", "findings", "validation", "limitations"],
+  "required": ["summary", "findings", "security_notes", "validation", "limitations"],
   "properties": {
     "summary": {"type": "string", "minLength": 1},
     "validation": {"type": "array", "items": {"type": "string"}},
     "limitations": {"type": "array", "items": {"type": "string"}},
+    "security_notes": {"type": "array", "items": {"type": "string", "minLength": 1}},
     "findings": {
       "type": "array",
       "items": {
