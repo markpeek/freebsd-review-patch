@@ -91,6 +91,13 @@ func TestCheckSelection(t *testing.T) {
 		{"userland atomics", "+\tatomic_store_int(&x, 1);\n", []string{"lib/libc/gen/a.c"}, []string{"c-and-libc.md", "locking-and-concurrency.md"}},
 		{"jail privilege", "+\tcase PRIV_NETGRAPH:\n", []string{"sys/kern/kern_jail.c"}, []string{"c-and-libc.md", "credentials-and-jails.md", "locking-and-concurrency.md"}},
 		{"system call table", "+\t\tint fd\n", []string{"sys/kern/syscalls.master"}, []string{"locking-and-concurrency.md", "syscalls.md"}},
+		{"context lines do not select", " \tKASSERT(cred != NULL, (\"ucred\"));\n \tcrhold(cred);\n-\tx = 1;\n+\tx = 2;\n", []string{"sys/kern/vfs_foo.c"}, []string{"c-and-libc.md", "locking-and-concurrency.md"}},
+		{"added assertion", "+\tKASSERT(x != 0, (\"x\"));\n", []string{"sys/kern/vfs_foo.c"}, []string{"build-and-tests.md", "c-and-libc.md", "locking-and-concurrency.md"}},
+		{"changed credential use", "-\tcrfree(cred);\n+\tcrfree(td->td_ucred);\n", []string{"sys/kern/vfs_foo.c"}, []string{"c-and-libc.md", "credentials-and-jails.md", "locking-and-concurrency.md"}},
+		{"SVN new file", "Index: share/misc/foo\n--- share/misc/foo\t(nonexistent)\n+++ share/misc/foo\t(revision 1)\n@@ -0,0 +1 @@\n+x\n", []string{"share/misc/foo"}, []string{"build-and-tests.md"}},
+		{"structure member", "@@ -10,6 +10,7 @@ struct foo {\n \tint a;\n+\tint b;\n", []string{"include/foo.h"}, []string{"build-and-tests.md", "c-and-libc.md"}},
+		{"Linux system call table", "+\t\tint fd\n", []string{"sys/compat/linux/syscalls.master"}, []string{"locking-and-concurrency.md", "syscalls.md"}},
+		{"devfs rules", "+\tx = 1;\n", []string{"sys/fs/devfs/devfs_rule.c"}, []string{"c-and-libc.md", "credentials-and-jails.md", "io-and-parsing.md", "locking-and-concurrency.md"}},
 		{"renamed driver", "+\tm = m_pullup(m, sizeof(*ip));\n", []string{"sys/dev/foo/foo.c", "sys/dev/bar/bar.c"}, []string{"c-and-libc.md", "io-and-parsing.md", "locking-and-concurrency.md"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

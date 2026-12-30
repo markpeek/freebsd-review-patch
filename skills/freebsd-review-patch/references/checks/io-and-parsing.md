@@ -1,14 +1,12 @@
 <!--
-paths: sys/geom/** sys/cam/** sys/dev/** sys/fs/** sys/ufs/** sys/net/** sys/netinet/** sys/netinet6/** sys/netpfil/** sys/kern/vfs_bio.c
-patch: \b(m_pullup|mtod|m_copydata|bio_\w+|g_io_\w+|bufdone|brelse|b_iodone|B_INVAL|dxfer_len|resid)\b
+paths: sys/geom/** sys/cam/** sys/dev/** sys/fs/** sys/ufs/** sys/net/** sys/netinet/** sys/netinet6/** sys/netpfil/** sys/netipsec/** sys/netgraph/** sys/netlink/** sys/net80211/** sys/kern/vfs_bio.c
+patch: (?m)^[-+].*\b(m_pullup|mtod|m_copydata|bio_\w+|g_io_\w+|bufdone|brelse|b_iodone|B_INVAL|dxfer_len|resid)\b
 -->
 # I/O and data from outside checks
 
-Read these checks when the patch issues or completes I/O requests, handles
-buffers or mbufs, or parses data that arrives from a device, the network,
-or a file. Each check is a question to investigate; report a finding only
-with a concrete trigger and failure. "In tree" notes were read in `main`
-at 4dc5ef514432 (2026-11-24).
+Read these checks when kernel code in the patch issues or completes I/O
+requests, handles buffers or mbufs, or parses data that arrives from a
+device, the network, or a file.
 
 ## Short transfer without an error
 
@@ -32,8 +30,7 @@ at 4dc5ef514432 (2026-11-24).
   reached twice.
 - **Fix:** count children, keep an error, lock or use atomics.
 - **In tree:** `g_concat_done()` holds `sc_completion_lock`;
-  `aio_biowakeup()` uses atomics and `refcount_release()`. `g_std_done()`
-  counts without a lock.
+  `aio_biowakeup()` uses atomics and `refcount_release()`.
 
 ## Write that fails for ever
 

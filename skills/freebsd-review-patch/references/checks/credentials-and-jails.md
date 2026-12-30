@@ -1,14 +1,11 @@
 <!--
-paths: sys/kern/kern_jail.c sys/kern/kern_prot.c sys/kern/kern_priv.c sys/sys/priv.h sys/sys/jail.h sys/sys/ucred.h sys/security/**
-patch: \b(priv_check\w*|prison_\w+|p_can(see|signal|sched|debug)|crhold|crfree|crget|crcopy|ucred|cr_[re]?[ug]id|make_dev\w*|cdevsw|d_open|PRIV_\w+)\b
+paths: sys/kern/kern_jail.c sys/kern/kern_prot.c sys/kern/kern_priv.c sys/sys/priv.h sys/sys/jail.h sys/sys/ucred.h sys/security/** sys/fs/devfs/**
+patch: (?m)^[-+].*\b(priv_check\w*|prison_\w+|p_can(see|signal|sched|debug)|crhold|crfree|crget|crcopy|ucred|cr_\w*[ug]id|cr_groups|make_dev\w*|cdevsw|d_open|PRIV_\w+)\b
 -->
 # Credential and jail checks
 
 Read these checks when the patch changes privilege checks, credentials,
-jails, access decisions between processes, or device nodes. Each check is
-a question to investigate; report a finding only with a concrete trigger
-and failure. "In tree" notes were read in `main` at 4dc5ef514432
-(2026-11-24).
+jails, access decisions between processes, or device nodes.
 
 ## Private access rule
 
@@ -34,8 +31,8 @@ and failure. "In tree" notes were read in `main` at 4dc5ef514432
   every label that falls into it. Report each call whose operation must
   stay unavailable inside a jail.
 - **Fix:** split the privilege; end the cases above with their own return.
-- **In tree:** the `VIMAGE` switch tests `prison_check_nfsd()` for three
-  NFS labels and then falls into the network list on purpose.
+- **In tree:** the `VIMAGE` switch tests `prison_check_nfsd()` for the NFS
+  labels and then deliberately falls into the network privileges.
 
 ## Credential held by a long-lived object
 

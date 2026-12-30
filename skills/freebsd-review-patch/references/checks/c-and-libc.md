@@ -4,10 +4,7 @@ patch:
 -->
 # C and libc checks
 
-Read these checks when the patch changes C or C++ code. Each check is a
-question to investigate; report a finding only with a concrete trigger
-and failure. "In tree" notes were read in `main` at 4dc5ef514432
-(2026-11-24).
+Read these checks when the patch changes C or C++ code.
 
 ## Product passed to an allocator
 

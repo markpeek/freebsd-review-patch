@@ -59,10 +59,10 @@ Preserve unrelated changes, including untracked files.
   directory's Makefile (`ATF_TESTS_*`, `PLAIN_TESTS_*`, `TAP_TESTS_*`,
   `GTESTS`); new test directories in `etc/mtree/BSD.tests.dist` and in
   the parent Makefile (`TESTS_SUBDIRS`, or `HAS_TESTS=` with
-  `SUBDIR.${MK_TESTS}+= tests`); kernel sources in `sys/conf/files*` or
-  the module Makefile under `sys/modules/`; removed installed files,
-  libraries, and directories in `ObsoleteFiles.inc`; manual pages in
-  `MAN` and their additional names in `MLINKS`.
+  `SUBDIR.${MK_TESTS}+= tests`); kernel sources in `sys/conf/files*`
+  and, for modules, in the module Makefile under `sys/modules/`; removed
+  installed files, libraries, and directories in `ObsoleteFiles.inc`;
+  manual pages in `MAN` and their additional names in `MLINKS`.
 - Edit these lists in the current checkout rather than copying them from
   another revision. Check that `git diff` removes no entry for a file the
   change keeps.
@@ -138,8 +138,7 @@ as a routine check for a small change.
 - To produce a compilation database for a source build, point the build
   at a directory whose compiler programs are wrappers that log their
   arguments (with `tools/build/make.py`, through `--cross-bindir`).
-  `LD_PRELOAD` tracers such as `bear` have produced an empty database for
-  `buildkernel` run through `make.py`.
+  `LD_PRELOAD`-based tracers can miss compiler invocations in such builds.
 - For manual page changes, run `mandoc -Tlint` and, when available, `igor`.
   For shell changes, run an appropriate syntax check such as `sh -n`.
 - Use a disposable VM or other suitable isolated test environment for

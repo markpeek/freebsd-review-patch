@@ -134,8 +134,8 @@ requires a separate request.
 Run the helper directly against a FreeBSD source checkout:
 
 ```sh
-freebsd-review --repo /path/to/freebsd-src D53200
-freebsd-review --repo /path/to/freebsd-src 'PR #2533'
+freebsd-review --repo /path/to/freebsd-src D12345
+freebsd-review --repo /path/to/freebsd-src 'PR #12345'
 ```
 
 Full review/PR URLs are also accepted. A Differential URL with
@@ -157,7 +157,7 @@ HTTP 403 and other errors are reported without this retry. To ignore both
 token variables explicitly, run:
 
 ```sh
-env -u GITHUB_TOKEN -u GH_TOKEN freebsd-review --repo /path/to/freebsd-src 'PR #2527'
+env -u GITHUB_TOKEN -u GH_TOKEN freebsd-review --repo /path/to/freebsd-src 'PR #12345'
 ```
 
 Preparation-only runs print one JSON manifest containing artifact paths, version
@@ -218,8 +218,8 @@ Add `--reviewer codex` or `--reviewer claude` to prepare artifacts and then
 run a non-interactive code review:
 
 ```sh
-freebsd-review --repo /path/to/freebsd-src --reviewer codex D53200
-freebsd-review --repo /path/to/freebsd-src --reviewer claude 'PR #2533'
+freebsd-review --repo /path/to/freebsd-src --reviewer codex D12345
+freebsd-review --repo /path/to/freebsd-src --reviewer claude 'PR #12345'
 ```
 
 Headless reviews print the Markdown report to stdout by default, including
@@ -228,7 +228,7 @@ print the compact manifest instead, with paths to the saved Markdown report
 and structured findings:
 
 ```sh
-freebsd-review --repo /path/to/freebsd-src --reviewer codex --json 'PR #2533'
+freebsd-review --repo /path/to/freebsd-src --reviewer codex --json 'PR #12345'
 ```
 
 Progress goes to stderr, including preparation stages, artifact locations,
@@ -237,7 +237,7 @@ or `--quiet` to suppress progress; results and errors remain visible. For
 example, to capture a report without progress messages:
 
 ```sh
-freebsd-review --repo /path/to/freebsd-src --reviewer claude -q 'PR #2533' > review.md
+freebsd-review --repo /path/to/freebsd-src --reviewer claude -q 'PR #12345' > review.md
 ```
 
 Output selection affects presentation only. Both backends still produce

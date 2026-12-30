@@ -1,14 +1,12 @@
 <!--
 paths: sys/** lib/libthr/**
-patch: \b(mtx_\w+|sx_\w+|rw_\w+|rm_\w+|lockmgr|critical_(enter|exit)|epoch_\w+|NET_EPOCH\w*|atomic_\w+|refcount_\w+|msleep|tsleep|cv_\w+|pthread_\w+|EVENTHANDLER\w*|eventhandler_\w+|MOD_UNLOAD)\b
+patch: (?m)^[-+].*\b(mtx_\w+|sx_\w+|rw_\w+|rm_\w+|lockmgr|critical_(enter|exit)|epoch_\w+|NET_EPOCH\w*|atomic_\w+|refcount_\w+|msleep|tsleep|cv_\w+|pthread_\w+|EVENTHANDLER\w*|eventhandler_\w+|MOD_UNLOAD)\b
 -->
 # Sleeping, locking, and concurrency checks
 
 Read these checks when the patch changes kernel code, or code that takes
 locks, sleeps, waits, uses atomics or reference counts, or registers
-hooks. Each check is a question to investigate; report a finding only
-with a concrete trigger and failure. "In tree" notes were read in `main`
-at 4dc5ef514432 (2026-11-24) and fabdac3abcbb0 (2026-11-13).
+hooks.
 
 ## Call that can sleep under a mutex
 
@@ -109,15 +107,13 @@ at 4dc5ef514432 (2026-11-24) and fabdac3abcbb0 (2026-11-13).
 
 - **When:** a system call copies fields of a kernel object to userland.
 - **Check:** is the source of each `copyout()` a local copy, or a pointer
-  into the object (`mod->name`) that is used after the unlock? Is a lock
+  into the object (`obj->name`) that is used after the unlock? Is a lock
   held across `copyin()` or `copyout()`?
 - **Finding:** after the unlock the object can be freed, and `copyout()`
-  reads freed memory (7f8c2056db1e). Keeping the lock over the copy lets a
-  user hold it for ever with a page fault that is never resolved
-  (1ebf46ecb627).
+  reads freed memory. Keeping the lock over the copy lets a user hold it for
+  ever with a page fault that is never resolved.
 - **Fix:** allocate a kernel buffer, fill it under the lock, unlock, then
   one `copyout()`.
-- **In tree:** `kern_modstat()` and `freebsd32_modstat()`.
 
 ## Store, then load, without a full fence
 
@@ -156,10 +152,10 @@ at 4dc5ef514432 (2026-11-24) and fabdac3abcbb0 (2026-11-13).
 - **Finding:** the thread runs into unmapped text or freed data.
 - **Fix:** `eventhandler(9)`; a count around the call that unload drains,
   with the fences of "Store, then load, without a full fence"; or, where
-  the hook does not
-  sleep, a critical section around the call and `quiesce_all_critical()`
-  after the clear.
+  the hook does not sleep, a critical section around the call and
+  `quiesce_all_critical()` after the clear.
 - **In tree:** `eventhandler_deregister()` sleeps until no invocation of
   the list is still running; `eventhandler_deregister_nowait()` and
-  `EVENTHANDLER_DEREGISTER_NOWAIT()` do not wait. `if_bridge`, `if_tuntap`, `if_wg`, and `if_ovpn` call
-  `NET_EPOCH_DRAIN_CALLBACKS()`.
+  `EVENTHANDLER_DEREGISTER_NOWAIT()` do not wait. Interface drivers that
+  free state through the network epoch, such as `if_bridge`, call
+  `NET_EPOCH_DRAIN_CALLBACKS()` before unload completes.

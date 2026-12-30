@@ -1,15 +1,12 @@
 <!--
 paths: Makefile* *.mk ObsoleteFiles.inc OptionalObsoleteFiles.inc etc/mtree/** sys/conf/** sys/modules/** tests/** **/tests/** **/*_test.c **/*_test.sh **/*_test.py
-patch: (?m)^(new file mode|deleted file mode|rename from|rename to) |KASSERT|MPASS|COMPAT_(FREEBSD[0-9]+|43)|sbrk\(|^\+\s*struct\s+\w+\s*\{
+patch: (?m)^(new file mode|deleted file mode|rename from|rename to) |^(---|\+\+\+) /dev/null|^--- .*\t\(nonexistent\)$|^[-+].*\b(KASSERT|MPASS|sbrk)\(|^[-+].*\bCOMPAT_(FREEBSD[0-9]+|43)\b|^@@ .*@@.*\bstruct \w+ \{|^\+\s*struct\s+\w+\s*\{
 -->
 # Build, install, and test checks
 
 Read these checks when the patch adds, removes, or renames a file, edits a
 Makefile, build list, or test, adds assertions or structure members, or
-moves code under a `COMPAT_*` option. Each check is a question to
-investigate; report a finding only with a concrete trigger and failure.
-"In tree" notes were read in `main` at 4dc5ef514432 (2026-11-24) and
-fabdac3abcbb0 (2026-11-13).
+moves code under a `COMPAT_*` option.
 
 ## Removed entry in a build, install, or test list
 
@@ -32,10 +29,10 @@ Removed lines in source code are part of the change; review them as code.
 - **When:** the change adds, removes, or renames a file, or module code
   starts to call a function in another file.
 - **Check:**
-  - A kernel source file is listed in `sys/conf/files`,
-    `sys/conf/files.<arch>`, and in `SRCS` of each module under
-    `sys/modules/` that uses it, for every architecture that builds the
-    caller.
+  - A kernel source file is listed in `sys/conf/files`, or in
+    `sys/conf/files.<arch>` for every architecture that builds its
+    callers, and in `SRCS` of each module under `sys/modules/` that uses
+    it.
   - A test program is listed in its directory's Makefile under the
     variable for its language and framework: `ATF_TESTS_C`,
     `ATF_TESTS_CXX`, `ATF_TESTS_SH`, `ATF_TESTS_PYTEST`, `PLAIN_TESTS_*`,
@@ -53,8 +50,8 @@ Removed lines in source code are part of the change; review them as code.
     name it documents is listed in `MLINKS`.
 - **Finding:** the file is not built, not installed, or not run, or stays
   on updated systems. A module with a missing source file builds and fails
-  at kldload ("symbol ... undefined"); for a module in `loader.conf` that
-  is at boot.
+  at kldload ("symbol ... undefined"); a module loaded from `loader.conf`
+  fails at boot.
 - **Fix:** add or remove the entries in the same change.
 - **In tree:** `sys/conf/kmod.mk` links the module with `ld -r` (on amd64;
   elsewhere it then links again with `-Bshareable`). Neither link rejects
@@ -75,19 +72,16 @@ Removed lines in source code are part of the change; review them as code.
 - **In tree:** `skip()` in `contrib/atf/atf-c/tc.c` exits with
   `EXIT_SUCCESS` and writes "skipped" to the result file.
 
-## Unmapped test address taken from sbrk()
+## Test that assumes an address is unmapped
 
-- **When:** a test needs an address that is not mapped, or measures the
-  heap with `sbrk()`.
-- **Check:** does it derive the address from `sbrk(0)`?
-- **Finding:** libc exports `sbrk()` only on amd64, arm, i386, powerpc,
-  and powerpc64, so the test is compiled out or skipped on the others, and
-  the log of 4a6091a88701 (for the `telldir_leak` test) says it will not
-  be exported in future. That the page after the break is unmapped is
-  luck.
+- **When:** a test needs an address that is not mapped, or measures memory
+  use with `sbrk()`.
+- **Check:** does it take the address from `sbrk(0)` or a constant?
+- **Finding:** libc does not export `sbrk()` on every architecture (see
+  `lib/libc/<arch>/Symbol.map`), so the test is compiled out or skipped
+  there. Nothing guarantees that the page after the break is unmapped, and
+  with an mmap-based malloc `sbrk()` does not measure the heap.
 - **Fix:** `mmap()` one page, `munmap()` it, and use that address.
-- **In tree:** `mlock_err` in
-  `contrib/netbsd-tests/lib/libc/sys/t_mlock.c` (74ec4ca76b97).
 
 ## Existing behavior moved under a COMPAT_* option
 
@@ -95,15 +89,12 @@ Removed lines in source code are part of the change; review them as code.
   `#ifdef COMPAT_FREEBSD<N>` or `COMPAT_43`.
 - **Check:** do the tests of that behavior accept that it is absent? Is
   `errno` compared before any other library call?
-- **Finding:** the test fails on a kernel built without the option
-  (ef726c645300). `feature_present()` can overwrite `errno`
-  (`sysctlbyname()` fails when the feature is absent), so a comparison of
-  `errno` after it tests the wrong call (acd270c8c654).
+- **Finding:** the test fails on a kernel built without the option.
+  `feature_present()` calls `sysctlbyname()`, which sets `errno` when the
+  node is absent, so an `errno` comparison after it tests the wrong call.
 - **Fix:** where `feature_present("compat_freebsd<N>")` is false, accept
   the documented error. `COMPAT_43` has no feature node, so there accept
   the error unconditionally. Compare `errno` first.
-- **In tree:** `modstat_v1` and `modstat_v2` in
-  `tests/sys/kern/module_test.c`.
 
 ## Assertions that were never compiled
 
@@ -116,9 +107,9 @@ Removed lines in source code are part of the change; review them as code.
   error in it breaks someone else's debug build. A variable only an
   assertion uses breaks the build without `INVARIANTS`.
 - **Fix:** build both configurations.
-- **In tree:** `GENERIC` on amd64 includes `std.debug` (`INVARIANTS`,
-  `WITNESS`) on `main`. `GENERIC` on `stable/14` and `stable/15` sets
-  neither.
+- **In tree:** `GENERIC` on `main` includes `std.debug` (`INVARIANTS`,
+  `WITNESS`); on `stable/*` and `releng/*` branches it does not. Check the
+  configuration that was actually built.
 
 ## Layout claimed, not measured
 
@@ -140,4 +131,3 @@ Removed lines in source code are part of the change; review them as code.
   there, and the directory is built with other flags than the rest of the
   tree.
 - **Fix:** `CFLAGS+=`.
-- **In tree:** `lib/libpam/modules/pam_krb5/Makefile` since 9e99355a33f2.

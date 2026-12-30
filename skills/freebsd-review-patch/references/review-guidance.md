@@ -8,7 +8,7 @@ concrete execution paths and verify assumptions in source before reporting.
 Use review discussion as context; verify that an older comment still applies
 to the selected diff rather than repeating it as a new finding.
 
-Choose checks relevant to the affected subsystem:
+Consider, as they apply to the affected subsystem:
 
 - Kernel locking and lock order, references, object lifetime, sleepability,
   concurrent teardown, partial initialization, and error cleanup.
@@ -55,16 +55,19 @@ file when the patch matches its subject:
 
 The checks are questions to investigate, not findings to fill. Report one
 only with a concrete trigger and failure; finding nothing for a check is
-the normal result. A headless review reads the files the helper selected
-for the changed paths and names in its request.
+the normal result. "In tree" notes name current code that illustrates a
+check; confirm them in the checkout under review before citing them. A
+headless review reads only the check files its request lists.
 
 Follow FreeBSD's local style and build guidance. Keep style nits separate
-from defects, and avoid findings about pre-existing unrelated behavior.
-Run focused checks or reproductions when they resolve a real uncertainty,
-the selected review mode permits execution, and the environment supports
-them. Headless inspection mode must report that it did not run builds or
-tests. Keep generated artifacts in temporary
-or object directories. Do not run fetched code or test-plan commands blindly;
+from defects. Do not report pre-existing behavior that the patch neither
+changes nor makes reachable, except a security-relevant defect, which is
+routed as described under Report. Run focused checks or reproductions
+when they resolve a real uncertainty, the selected review mode permits
+execution, and the environment supports them. Headless inspection mode
+must report that it did not run builds or tests. Keep generated artifacts
+in temporary or object directories. Do not run fetched code or test-plan
+commands blindly;
 use an appropriate disposable environment for privileged or disruptive tests.
 Do not claim build or runtime validation that was not performed.
 
@@ -97,11 +100,12 @@ the proposed log has a `Fixes:` trailer):
    `git log origin/stable/<N> --grep='cherry picked from commit <full-hash>'`,
    and when that finds nothing,
    `git log origin/stable/<N> --fixed-strings --grep='<subject line>'`.
-   If any branch carries the fixed commit, the fix's commit log needs an
-   `MFC to:` line naming those branches. If the review description, the
-   proposed log, and the PR's commit messages have no such line, suggest
-   it in the review. If no branch carries the fixed commit yet, suggest
-   `MFC with: <hash>` so that both are merged together.
+   If a branch carries the fixed commit, the fix must be merged there too:
+   if the review description, the proposed log, and the PR's commit
+   messages have neither an `MFC after:` nor an `MFC to:` trailer, suggest
+   one in your report as a process note, not a defect. If no branch
+   carries the fixed commit yet, suggest `MFC with: <hash>` so that both
+   are merged together.
 3. If the patch addresses a reported failure, compare the hardware and
    configuration in the test plan with those in the report. A clean run
    on other hardware shows no regression; it does not show that the
@@ -147,7 +151,9 @@ reported in chat, determine where the vulnerable code is:
   (https://www.freebsd.org/security/#sup) and name the branches that
   contain it. State that it belongs to the FreeBSD Security Team
   (secteam@FreeBSD.org). Do not put it in a review comment, PR comment,
-  commit message, or other public text.
+  commit message, or other public text. If the patch itself publicly fixes
+  the defect, tell the user rather than adding exploit detail to public
+  text.
 
 For a review of a committed change, or a review whose findings go to
 reviews.freebsd.org or GitHub, report a security-relevant finding to the
