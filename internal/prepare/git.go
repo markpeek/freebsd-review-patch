@@ -199,28 +199,65 @@ const maxStrip = 3
 // stripLevel keeps the header level unless the patch applies, or applies in
 // reverse, only at another level. Differential can serve SVN-style diffs whose
 // paths keep an extra leading component ("Index: b/path"), which need -p1.
+//
+// The header level is tried first in both directions, so a patch that has
+// already landed keeps it. Another level is accepted only when the patch
+// changes an existing file: creating files checks cleanly at any level whose
+// paths do not exist yet, which proves nothing about the level.
 func (r *runner) stripLevel(header int) (int, error) {
-	levels := []int{header}
-	for level := 0; level <= maxStrip; level++ {
-		if level != header {
-			levels = append(levels, level)
+	for _, reverse := range []bool{false, true} {
+		ok, err := r.checksAt(header, reverse)
+		if ok || err != nil {
+			return header, err
 		}
 	}
 	for _, reverse := range []bool{false, true} {
-		for _, level := range levels {
+		for level := 0; level <= maxStrip; level++ {
+			if level == header {
+				continue
+			}
 			ok, err := r.checksAt(level, reverse)
+			if err == nil && ok {
+				ok, err = r.changesExisting(level)
+			}
 			if err != nil {
 				return 0, err
 			}
 			if ok {
-				if level != header {
-					r.m.Warnings = append(r.m.Warnings, fmt.Sprintf("patch paths need -p%d rather than the -p%d their headers suggest", level, header))
-				}
+				r.m.Warnings = append(r.m.Warnings, fmt.Sprintf("patch paths need -p%d rather than the -p%d their headers suggest", level, header))
 				return level, nil
 			}
 		}
 	}
 	return header, nil
+}
+
+// changesExisting reports whether the patch, read at level, does more than
+// create files. Only cancellation and timeouts are returned as errors.
+func (r *runner) changesExisting(level int) (bool, error) {
+	strip := "-p" + strconv.Itoa(level)
+	stat, err := r.git(r.m.Baseline.Root, "apply", strip, "--numstat", "-z", "--", r.m.Patch)
+	var files []changedFile
+	if err == nil {
+		files, err = parseNumstat(stat)
+	}
+	var summary []byte
+	if err == nil {
+		summary, err = r.git(r.m.Baseline.Root, "apply", strip, "--summary", "--", r.m.Patch)
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false, err
+	}
+	if err != nil {
+		return false, nil
+	}
+	created := 0
+	for _, line := range strings.Split(string(summary), "\n") {
+		if strings.HasPrefix(line, " create ") {
+			created++
+		}
+	}
+	return created < len(files), nil
 }
 
 // checksAt reports whether every patch path is valid and the patch checks

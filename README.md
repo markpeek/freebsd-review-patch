@@ -193,8 +193,11 @@ Run `freebsd-review --help` for all options.
 The path strip level follows the patch headers (`-p1` for Git diffs and
 `-p0` for SVN-style diffs) unless the patch applies only at another
 level, as with a Differential download whose paths keep an extra leading
-component (`Index: b/path`). The manifest records the level as `strip`
-and warns when it differs from the headers.
+component (`Index: b/path`). A patch that applies, or applies in reverse,
+at the header level keeps it, and a patch that only creates files never
+changes level, since new files fit any level whose paths are free. The
+manifest records the level as `strip` and warns when it differs from the
+headers.
 
 A patch conflict is a successful preparation with
 `"applicability":"conflicts"`; inspect its diagnostics before drawing

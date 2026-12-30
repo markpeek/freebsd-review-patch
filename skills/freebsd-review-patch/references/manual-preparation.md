@@ -137,7 +137,9 @@ Inspect patch headers before choosing a path strip count. Git-style
 SVN-style `Index: path` diffs whose `---` and `+++` paths have no prefix;
 these require `-p0`. Paths in that form can also keep an extra leading
 component (`Index: b/path`), which requires `-p1`. Check paths against
-the repository before applying.
+the repository before applying. A patch that only creates files checks
+cleanly at any level whose paths do not exist, so it proves nothing about
+the level; judge it from its headers.
 Never allow paths outside an isolated review workspace or disable Git's
 unsafe-path protections.
 

@@ -339,11 +339,81 @@ func TestStripLevelFollowsCheckout(t *testing.T) {
 			if strings.Contains(warnings, "headers suggest") != item.warns || (item.warns && !strings.Contains(warnings, fmt.Sprintf("-p%d rather than", item.strip))) {
 				t.Fatalf("strip level warning mismatch: %q", m.Warnings)
 			}
+			// A saved manifest must be reusable at any chosen level.
+			if loaded, err := LoadManifest(m.ManifestPath, 1<<20); err != nil || loaded.Strip != item.strip {
+				t.Fatalf("saved manifest not reusable: %+v, %v", loaded, err)
+			}
 			if item.applicability == "applies" {
 				data, err := os.ReadFile(filepath.Join(m.Workspace, "file.txt"))
 				if err != nil || string(data) != strings.ReplaceAll(originalFile, "before", "after") {
 					t.Fatalf("wrong proposed file: %q, %v", data, err)
 				}
+			}
+		})
+	}
+}
+
+// TestNewFilePatchesKeepHeaderLevel checks that a patch which only creates
+// files is never moved to another strip level: creating files checks cleanly
+// at any level whose paths do not exist, so that proves nothing. A landed
+// patch must be a conflict at its header level, not a retrieval error or a
+// patch that "applies" with wrong paths.
+func TestNewFilePatchesKeepHeaderLevel(t *testing.T) {
+	gitNew := "diff --git a/new.txt b/new.txt\nnew file mode 100644\n--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1 @@\n+added\n"
+	svnNew := "Index: sys/new.txt\n===================================================================\n--- sys/new.txt\t(nonexistent)\n+++ sys/new.txt\t(revision 1)\n@@ -0,0 +1 @@\n+added\n"
+	for _, item := range []struct {
+		name, source, patch, path string
+		landed                    bool
+		strip                     int
+	}{
+		{"Differential Git new file", "differential", gitNew, "new.txt", false, 1},
+		{"Differential Git new file landed", "differential", gitNew, "new.txt", true, 1},
+		{"Differential SVN new file", "differential", svnNew, "sys/new.txt", false, 0},
+		{"Differential SVN new file landed", "differential", svnNew, "sys/new.txt", true, 0},
+		{"GitHub new file landed", "github", gitNew, "new.txt", true, 1},
+	} {
+		t.Run(item.name, func(t *testing.T) {
+			cfg := testConfig(t, func(w http.ResponseWriter, req *http.Request) {
+				switch {
+				case item.source == "differential" && req.URL.Query().Get("download") == "true":
+					_, _ = fmt.Fprint(w, item.patch)
+				case item.source == "differential":
+					differentialHandler(w, req)
+				case req.Header.Get("Accept") == "application/vnd.github.diff":
+					_, _ = fmt.Fprint(w, item.patch)
+				case strings.HasSuffix(req.URL.Path, "/files"):
+					_, _ = fmt.Fprintf(w, `[{"filename":%q,"status":"added","additions":1,"deletions":0}]`, item.path)
+				default:
+					githubHandler(w, req)
+				}
+			})
+			if item.source == "differential" {
+				cfg.Identifier = "D42"
+			}
+			if item.landed {
+				if err := os.MkdirAll(filepath.Dir(filepath.Join(cfg.Repo, item.path)), 0700); err != nil {
+					t.Fatal(err)
+				}
+				putFile(t, filepath.Join(cfg.Repo, item.path), "added\n")
+			}
+			m, err := Run(context.Background(), cfg)
+			if m != nil {
+				cleanupArtifacts(t, m)
+			}
+			want := "applies"
+			if item.landed {
+				want = "conflicts"
+			}
+			if err != nil || m.Strip != item.strip || m.Applicability != want {
+				t.Fatalf("want %s at -p%d: %+v, %v", want, item.strip, m, err)
+			}
+			warnings := strings.Join(m.Warnings, "\n")
+			if strings.Contains(warnings, "headers suggest") || strings.Contains(warnings, "reverse applicability check succeeds") != item.landed {
+				t.Fatalf("unexpected warnings: %q", m.Warnings)
+			}
+			files, err := os.ReadFile(m.Files)
+			if err != nil || !strings.Contains(string(files), fmt.Sprintf("%q", item.path)) || strings.Contains(string(files), `"b/`) {
+				t.Fatalf("wrong changed paths: %s, %v", files, err)
 			}
 		})
 	}

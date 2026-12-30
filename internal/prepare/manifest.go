@@ -48,7 +48,7 @@ func LoadManifest(name string, maxBytes int64) (*Manifest, error) {
 	if (m.Review.Source == "differential" && !digits.MatchString(m.Review.DiffID)) || (m.Review.Source == "github" && (!sha.MatchString(m.Review.Base) || !sha.MatchString(m.Review.Head))) {
 		return nil, errors.New("invalid pinned review version in manifest")
 	}
-	if m.Strip < 0 || m.Strip > 1 || m.FileCount < 0 || !sha256Hex.MatchString(m.SHA256) {
+	if m.Strip < 0 || m.Strip > maxStrip || m.FileCount < 0 || !sha256Hex.MatchString(m.SHA256) {
 		return nil, errors.New("invalid patch metadata in manifest")
 	}
 	if !sha.MatchString(m.Baseline.Head) || !filepath.IsAbs(m.Baseline.Root) {
