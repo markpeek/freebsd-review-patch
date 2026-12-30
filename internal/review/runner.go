@@ -51,13 +51,19 @@ func (cfg Config) Validate() error {
 	return nil
 }
 
-func prompt(m *prepare.Manifest) (string, error) {
+func prompt(m *prepare.Manifest, checks []string) (string, error) {
 	// Exclude earlier analysis output so a fresh reviewer is not anchored on it.
 	input := *m
 	input.Analysis, input.Previous = nil, nil
 	manifest, err := json.MarshalIndent(input, "", "  ")
 	if err != nil {
 		return "", err
+	}
+	checkText := "No detailed check file matched this patch; skip the guidance's checks/ files.\n"
+	if len(checks) > 0 {
+		checkText = "Detailed check files selected for the changed paths (read each before reviewing;\n" +
+			"the guidance's checks/ links refer to these, and others do not apply):\n- " +
+			strings.Join(checks, "\n- ") + "\n"
 	}
 	return `Perform a code review of this already-prepared FreeBSD proposal.
 Use the exact patch version and checkout baseline in the manifest below.
@@ -84,7 +90,7 @@ Use repository-relative finding paths and explicit new/old patch-side line range
 The host will add authoritative review version, baseline, and preparation warnings.
 
 Prepared manifest (paths point to files you can read):
-` + string(manifest) + "\n\nShared review guidance:\n" + reviewskill.Guidance, nil
+` + string(manifest) + "\n\n" + checkText + "\nShared review guidance:\n" + reviewskill.Guidance, nil
 }
 
 // Run attaches a separate analysis state. A failed review never changes a ready
@@ -130,7 +136,15 @@ func Run(ctx context.Context, cfg Config, m *prepare.Manifest) (resultErr error)
 	if err := prepare.VerifyBaseline(ctx, m, cfg.IOTimeout, cfg.MaxBytes); err != nil {
 		return err
 	}
-	text, err := prompt(m)
+	checks, err := selectChecks(m, dir, cfg.MaxBytes)
+	if err != nil {
+		return fmt.Errorf("select review checks: %w", err)
+	}
+	a.Checks = checks
+	if len(checks) > 0 {
+		cfg.progress(fmt.Sprintf("Selected %d detailed check files for the changed paths.", len(checks)))
+	}
+	text, err := prompt(m, checks)
 	if err != nil {
 		return err
 	}

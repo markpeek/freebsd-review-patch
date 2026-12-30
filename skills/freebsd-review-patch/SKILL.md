@@ -109,5 +109,7 @@ patch, and report what remains to review if it has already landed.
 
 ## Analyze and report
 
-Follow [code review guidance](references/review-guidance.md) to inspect the
-  proposal and report evidence-backed findings, validation, and limitations.
+Follow [code review guidance](references/review-guidance.md), and the
+detailed check files it links for the subjects the patch touches, to inspect
+the proposal and report evidence-backed findings, validation, and
+limitations.

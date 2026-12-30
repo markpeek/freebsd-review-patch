@@ -245,7 +245,7 @@ func TestHeadlessReview(t *testing.T) {
 				t.Fatal(err)
 			}
 			joined := strings.Join(captured.Args, " ")
-			if !strings.Contains(joined, "test-model") || captured.Nested != "1" || captured.Token != "" || !strings.Contains(captured.Input, m.Patch) || !strings.Contains(captured.Input, "Shared review guidance") || !strings.Contains(captured.Input, "security_notes") {
+			if !strings.Contains(joined, "test-model") || captured.Nested != "1" || captured.Token != "" || !strings.Contains(captured.Input, m.Patch) || !strings.Contains(captured.Input, "Shared review guidance") || !strings.Contains(captured.Input, "security_notes") || !strings.Contains(captured.Input, "No detailed check file matched") || len(m.Analysis.Checks) != 0 {
 				t.Fatalf("reviewer request missing context or controls: %s", request)
 			}
 			if backend == "codex" && (!strings.Contains(joined, "--sandbox read-only") || !strings.Contains(joined, `approval_policy="never"`) || !strings.Contains(joined, "--ignore-user-config") || !strings.Contains(joined, "--ignore-rules")) {

@@ -79,21 +79,22 @@ type Manifest struct {
 
 // Analysis describes an optional headless review without inlining its content.
 type Analysis struct {
-	State       string `json:"state"`
-	Reviewer    string `json:"reviewer"`
-	Model       string `json:"model,omitempty"`
-	Directory   string `json:"directory"`
-	Prompt      string `json:"prompt_path"`
-	Schema      string `json:"schema_path"`
-	Events      string `json:"events_path"`
-	Diagnostics string `json:"diagnostics_path"`
-	Findings    string `json:"findings_path,omitempty"`
-	Report      string `json:"report_path,omitempty"`
-	Count       *int   `json:"finding_count,omitempty"`
-	Security    *int   `json:"security_count,omitempty"`
-	StartedAt   string `json:"started_at"`
-	FinishedAt  string `json:"finished_at,omitempty"`
-	Error       string `json:"error,omitempty"`
+	State       string   `json:"state"`
+	Reviewer    string   `json:"reviewer"`
+	Model       string   `json:"model,omitempty"`
+	Directory   string   `json:"directory"`
+	Prompt      string   `json:"prompt_path"`
+	Schema      string   `json:"schema_path"`
+	Events      string   `json:"events_path"`
+	Diagnostics string   `json:"diagnostics_path"`
+	Findings    string   `json:"findings_path,omitempty"`
+	Report      string   `json:"report_path,omitempty"`
+	Count       *int     `json:"finding_count,omitempty"`
+	Security    *int     `json:"security_count,omitempty"`
+	Checks      []string `json:"check_paths,omitempty"`
+	StartedAt   string   `json:"started_at"`
+	FinishedAt  string   `json:"finished_at,omitempty"`
+	Error       string   `json:"error,omitempty"`
 }
 
 type runner struct {

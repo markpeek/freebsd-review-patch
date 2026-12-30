@@ -292,6 +292,16 @@ workspace remains unsuitable for builds. Model inference still consumes
 tokens and may incur costs; moving it into a child process does not guarantee
 lower total token usage.
 
+The guidance stays short and links detailed check files in
+[`references/checks/`](skills/freebsd-review-patch/references/checks),
+grouped by subject: build and tests, C and libc, locking and concurrency,
+credentials and jails, I/O and parsing, and system calls. Each file starts
+with a header comment naming the path globs and patch expression that
+trigger it. The interactive skill reads the files whose subjects match.
+For a headless review, the helper copies the matching files into the
+analysis directory and names them in the request, so the prompt carries
+only the checks that apply to the changed paths.
+
 A headless review cannot ask how to route a security-relevant finding. It
 titles a defect in lines the patch adds `Security: ...` and records a
 defect in code the tree already contains only under `security_notes` in
@@ -305,6 +315,8 @@ Team.
 Each attempt creates a separate `analysis-<reviewer>-<random>/` directory:
 
 - `prompt.txt` and `schema.json`: the exact request and findings schema.
+- `checks/`: the detailed check files selected for the changed paths, when
+  any match.
 - `events.jsonl` and `stderr.log`: raw CLI output and diagnostics. Claude's
   event file contains its single JSON result envelope.
 - `response.json`: Codex's raw final structured response, when produced.
@@ -314,8 +326,8 @@ Each attempt creates a separate `analysis-<reviewer>-<random>/` directory:
   preparation warnings.
 
 The saved manifest's optional `analysis` object records reviewer, requested model,
-timestamps, artifact paths, state, finding count, and, when nonzero,
-`security_count`. Findings must include
+timestamps, artifact paths, state, finding count, the selected check files
+as `check_paths`, and, when nonzero, `security_count`. Findings must include
 priority, a changed repository path, a line range inside a patch hunk on the
 stated side, description, and evidence. Structural validation does not prove the findings are correct.
 
