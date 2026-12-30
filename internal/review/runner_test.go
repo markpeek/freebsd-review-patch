@@ -515,14 +515,23 @@ func TestChildEnvAllowlist(t *testing.T) {
 		"PATH=/bin", "HOME=/home/u", "LC_ALL=C", "ANTHROPIC_API_KEY=k",
 		"GITHUB_TOKEN=x", "GH_TOKEN=y", "CLAUDECODE=1", "PWD=/old",
 		"SECRET_CLOUD_KEY=z", "FREEBSD_REVIEW_HEADLESS=0",
+		"CLAUDE_CONFIG_DIR=/home/u/.claude-alt", "CLAUDE_CODE_OAUTH_TOKEN=o",
+		"CLAUDE_CODE_USE_BEDROCK=1", "CLAUDE_CODE_MESSAGING_TOKEN=m",
+		"CLAUDE_CODE_MESSAGING_SOCKET=/s", "CLAUDE_CODE_SESSION_ID=i",
+		"CLAUDE_CODE_SESSION_ATTENDED=1", "CLAUDE_CODE_CHILD_SESSION=1",
+		"CLAUDE_CODE_CHILD_NOTES_DIR=/n", "CLAUDE_CODE_ENTRYPOINT=cli",
+		"CLAUDE_CODE_EXECPATH=/x", "CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS=1",
+		"CLAUDE_PID=1",
 	}, "/src")
 	got := strings.Join(env, "\n")
-	for _, want := range []string{"PATH=/bin", "HOME=/home/u", "LC_ALL=C", "ANTHROPIC_API_KEY=k", "FREEBSD_REVIEW_HEADLESS=1", "PWD=/src"} {
+	for _, want := range []string{"PATH=/bin", "HOME=/home/u", "LC_ALL=C", "ANTHROPIC_API_KEY=k", "FREEBSD_REVIEW_HEADLESS=1", "PWD=/src",
+		"CLAUDE_CONFIG_DIR=/home/u/.claude-alt", "CLAUDE_CODE_OAUTH_TOKEN=o", "CLAUDE_CODE_USE_BEDROCK=1"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %s in %q", want, got)
 		}
 	}
-	for _, bad := range []string{"GITHUB_TOKEN", "GH_TOKEN", "CLAUDECODE", "PWD=/old", "SECRET_CLOUD_KEY", "HEADLESS=0"} {
+	for _, bad := range []string{"GITHUB_TOKEN", "GH_TOKEN", "CLAUDECODE", "PWD=/old", "SECRET_CLOUD_KEY", "HEADLESS=0",
+		"MESSAGING", "SESSION_ID", "SESSION_ATTENDED", "CHILD_", "ENTRYPOINT", "EXECPATH", "STARTER_", "CLAUDE_PID"} {
 		if strings.Contains(got, bad) {
 			t.Errorf("leaked %s in %q", bad, got)
 		}

@@ -374,12 +374,21 @@ var (
 		"HTTP_PROXY": true, "HTTPS_PROXY": true, "NO_PROXY": true,
 		"http_proxy": true, "https_proxy": true, "no_proxy": true,
 		"SSL_CERT_FILE": true, "SSL_CERT_DIR": true, "NODE_EXTRA_CA_CERTS": true,
+		// The Claude CLI keeps its login here when it is not in ~/.claude.
+		"CLAUDE_CONFIG_DIR": true,
 	}
 	envPrefixes = []string{
 		"LC_", "XDG_", "ANTHROPIC_", "OPENAI_", "CODEX_", "AWS_", "CLOUD_ML_",
 		"GOOGLE_", "VERTEX_", "AZURE_", "CLAUDE_CODE_",
 		// Test hooks for the fake reviewer executables; never credentials.
 		"FREEBSD_REVIEW_TEST_",
+	}
+	// A Claude Code session that runs the helper sets these for its own
+	// process: messaging credentials, session identity, and launch details.
+	// They are not reviewer configuration and must not reach the reviewer.
+	envDeniedPrefixes = []string{
+		"CLAUDE_CODE_MESSAGING_", "CLAUDE_CODE_SESSION_", "CLAUDE_CODE_CHILD_",
+		"CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_EXECPATH", "CLAUDE_CODE_STARTER_",
 	}
 )
 
@@ -392,6 +401,9 @@ func childEnv(environ []string, root string) []string {
 		allowed := envNames[name]
 		for _, prefix := range envPrefixes {
 			allowed = allowed || strings.HasPrefix(name, prefix)
+		}
+		for _, prefix := range envDeniedPrefixes {
+			allowed = allowed && !strings.HasPrefix(name, prefix)
 		}
 		if allowed && name != "CLAUDECODE" {
 			env = append(env, entry)

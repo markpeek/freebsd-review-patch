@@ -278,8 +278,11 @@ with permission or sandbox bypass flags.
 
 Reviewer processes receive only an allowlisted environment (execution,
 proxy, locale, and Anthropic, OpenAI, Codex, AWS, Google, and Azure
-variables for CLI authentication); `GITHUB_TOKEN` and `GH_TOKEN` are never
-passed. Codex's read-only sandbox restricts writes, not reads, so the
+variables for CLI authentication, including `CLAUDE_CONFIG_DIR` for a
+Claude login outside `~/.claude`); `GITHUB_TOKEN` and `GH_TOKEN` are never
+passed. When the helper runs inside a Claude Code session, that session's
+own variables (`CLAUDE_CODE_MESSAGING_*`, `CLAUDE_CODE_SESSION_*`,
+`CLAUDE_CODE_CHILD_*`, and its launch details) are withheld as well. Codex's read-only sandbox restricts writes, not reads, so the
 reviewer can read files your account can read. Review untrusted patches
 only where that is acceptable.
 
