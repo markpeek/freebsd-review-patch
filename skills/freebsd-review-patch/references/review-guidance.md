@@ -124,16 +124,22 @@ Lead with findings ordered by severity. For each finding provide:
   change to the failure. State necessary configuration or assumptions.
   Offer a focused correction when supported by the analysis.
 
-A finding is security-relevant when it allows memory corruption or
-information disclosure reachable from userland or the network, or crosses
-a privilege, credential, jail, or Capsicum boundary. Start its title with
-`Security:`.
+A finding is security-relevant when an unprivileged local user, a jailed
+process, or a remote peer can trigger memory corruption, information
+disclosure, or denial of service (a panic, hang, or resource exhaustion),
+or when it crosses a privilege, credential, jail, or Capsicum boundary.
+Start its title with `Security:`.
 
 For a review run locally before the change is committed, with findings
 reported in chat, determine where the vulnerable code is:
 
-- The defect is in lines the patch adds: it exists only in the proposal.
-  Report it like any other finding.
+- The defect is in lines the patch adds and nowhere else: it exists only
+  in the proposal. Report it like any other finding. Lines are not new
+  when the patch merges or cherry-picks a commit (an MFC, a
+  `(cherry picked from commit` line, or a pull request against
+  `stable/*`), or moves or copies code the tree already has. Treat a
+  defect in them as existing code, and check the branches that carry the
+  source commit.
 - The defect is in code the tree already contains, such as unchanged
   context, callers, or code the patch only makes reachable: it affects
   installed systems. Run `git grep` for the vulnerable code on `origin/main`
