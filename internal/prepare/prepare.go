@@ -82,6 +82,7 @@ type Analysis struct {
 	State       string   `json:"state"`
 	Reviewer    string   `json:"reviewer"`
 	Model       string   `json:"model,omitempty"`
+	WebSearch   bool     `json:"web_search"`
 	Directory   string   `json:"directory"`
 	Prompt      string   `json:"prompt_path"`
 	Schema      string   `json:"schema_path"`

@@ -21,6 +21,7 @@ func TestCommandArguments(t *testing.T) {
 		{"invalid limit", []string{"--max-bytes=-1", "D42"}, 1},
 		{"unknown reviewer", []string{"--reviewer=invalid", "D42"}, 1},
 		{"model without reviewer", []string{"--model=example", "D42"}, 2},
+		{"web search without reviewer", []string{"--web-search=false", "D42"}, 2},
 		{"review timeout without reviewer", []string{"--review-timeout=1s", "D42"}, 2},
 		{"manifest without reviewer", []string{"--manifest=/nonexistent"}, 2},
 	} {
@@ -40,4 +41,18 @@ func TestCommandArguments(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestWebSearchDefaultsOn(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	run(context.Background(), []string{"--help"}, &stdout, &stderr)
+	for _, line := range strings.Split(stderr.String(), "\n") {
+		if strings.Contains(line, "--web-search") {
+			if !strings.Contains(line, "(default true)") {
+				t.Fatalf("web search not on by default: %q", line)
+			}
+			return
+		}
+	}
+	t.Fatalf("usage lacks --web-search:\n%s", stderr.String())
 }

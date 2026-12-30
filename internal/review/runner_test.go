@@ -266,11 +266,14 @@ func TestHeadlessReview(t *testing.T) {
 			if !strings.Contains(joined, "test-model") || captured.Nested != "1" || captured.Token != "" || !strings.Contains(captured.Input, m.Patch) || !strings.Contains(captured.Input, "Shared review guidance") || !strings.Contains(captured.Input, "security_notes") || !strings.Contains(captured.Input, "No detailed check file matched") || len(m.Analysis.Checks) != 0 {
 				t.Fatalf("reviewer request missing context or controls: %s", request)
 			}
-			if backend == "codex" && (!strings.Contains(joined, "--sandbox read-only") || !strings.Contains(joined, `approval_policy="never"`) || !strings.Contains(joined, "--ignore-user-config") || !strings.Contains(joined, "--ignore-rules")) {
+			if backend == "codex" && (!strings.Contains(joined, "--sandbox read-only") || !strings.Contains(joined, `approval_policy="never"`) || !strings.Contains(joined, "--ignore-user-config") || !strings.Contains(joined, "--ignore-rules") || !strings.Contains(joined, "--web-search disabled")) {
 				t.Fatal("missing Codex restrictions")
 			}
-			if backend == "claude" && (!strings.Contains(joined, "--tools Read,Grep,Glob") || !strings.Contains(joined, "--permission-mode dontAsk")) {
+			if backend == "claude" && (!strings.Contains(joined, "--tools Read,Grep,Glob --") || !strings.Contains(joined, "--permission-mode dontAsk") || strings.Contains(joined, "Web")) {
 				t.Fatal("missing Claude restrictions")
+			}
+			if !strings.Contains(captured.Input, "Web search and fetching are unavailable") || m.Analysis.WebSearch {
+				t.Fatal("web search not reported as unavailable")
 			}
 			after, _ := os.ReadFile(filepath.Join(m.Baseline.Root, ".git", "index"))
 			if !bytes.Equal(index, after) {
@@ -289,6 +292,49 @@ func TestHeadlessReview(t *testing.T) {
 			}
 			if len(loaded.Previous) != 1 || loaded.Previous[0].Directory != previous {
 				t.Fatalf("earlier attempt not preserved: %+v", loaded.Previous)
+			}
+		})
+	}
+}
+
+// TestWebSearchEnabled gives both reviewers web tools and tells them to keep
+// security details and local files out of queries.
+func TestWebSearchEnabled(t *testing.T) {
+	fakeReviewers(t)
+	for _, backend := range []string{"codex", "claude"} {
+		t.Run(backend, func(t *testing.T) {
+			m := preparedFixture(t)
+			capture := filepath.Join(t.TempDir(), "request.json")
+			t.Setenv("FREEBSD_REVIEW_TEST_CAPTURE", capture)
+			cfg := reviewerConfig(backend)
+			cfg.WebSearch = true
+			if err := Run(context.Background(), cfg, m); err != nil {
+				t.Fatal(err)
+			}
+			request, err := os.ReadFile(capture)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var captured struct {
+				Args  []string
+				Input string
+			}
+			if err := json.Unmarshal(request, &captured); err != nil {
+				t.Fatal(err)
+			}
+			joined := strings.Join(captured.Args, " ")
+			if backend == "codex" && (!strings.Contains(joined, "--web-search live") || strings.Contains(joined, "disabled")) {
+				t.Fatalf("Codex web search not enabled: %s", joined)
+			}
+			if backend == "claude" && (!strings.Contains(joined, "--tools Read,Grep,Glob,WebSearch,WebFetch --allowedTools Read,Grep,Glob,WebSearch,WebFetch") || !strings.Contains(joined, "--permission-mode dontAsk")) {
+				t.Fatalf("Claude web tools not enabled: %s", joined)
+			}
+			if !strings.Contains(captured.Input, "Queries and URLs leave this machine") || strings.Contains(captured.Input, "are unavailable") {
+				t.Fatal("prompt lacks web search guidance")
+			}
+			loaded, err := prepare.LoadManifest(m.ManifestPath, 1<<20)
+			if err != nil || !loaded.Analysis.WebSearch {
+				t.Fatalf("manifest does not record web search: %+v, %v", loaded.Analysis, err)
 			}
 		})
 	}

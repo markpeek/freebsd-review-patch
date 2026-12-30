@@ -149,7 +149,7 @@ func checkManifest(t *testing.T, paths []string, body string) *prepare.Manifest 
 func TestPromptNamesSelectedChecks(t *testing.T) {
 	m := preparedFixture(t)
 	selected := []string{filepath.Join(m.Directory, "analysis-x", "checks", "syscalls.md")}
-	text, err := prompt(m, selected, 1<<20)
+	text, err := prompt(m, selected, 1<<20, false)
 	if err != nil {
 		t.Fatal(err)
 	}

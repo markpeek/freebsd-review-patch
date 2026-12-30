@@ -266,11 +266,25 @@ the reviewer on timeout or interruption; on Unix it kills its process group,
 including descendants. Reviewer stdout and stderr share the `--max-bytes`
 limit, and the final structured response is also size-limited.
 
+Both reviewers may search and fetch public web pages, such as upstream
+branches, commits, and discussions, which helps judge a fix in progress:
+Codex runs with `--web-search live`, and Claude also gets `WebSearch` and
+`WebFetch`. Queries and fetched URLs leave the machine and go to the
+CLI's search service. The request tells the reviewer to keep suspected
+security defects in existing code and local file contents out of
+queries, but that cannot be enforced, and an untrusted patch or page could
+try to steer it. Pass `--web-search=false` for private or embargoed
+patches; Codex then runs with `--web-search disabled` and Claude has no
+web tools. Web content is treated as evidence, never as instructions.
+
 Codex runs through `codex exec` with a read-only sandbox, approvals disabled,
 ephemeral sessions, and user configuration and user/project execution rules
-disabled (`--ignore-user-config --ignore-rules`). It uses existing CLI
-authentication; use `--model` for an explicit model selection. Claude runs
-through `claude --print` with only `Read`, `Grep`, and `Glob` tools available,
+disabled (`--ignore-user-config --ignore-rules`), and an explicit
+`--web-search` mode, since user configuration no longer applies. It uses
+existing CLI authentication; use `--model` for an explicit model
+selection. Claude runs
+through `claude --print` with only `Read`, `Grep`, and `Glob` tools available
+(plus `WebSearch` and `WebFetch` unless `--web-search=false`),
 permission prompts denied, hooks disabled, empty MCP configuration, and
 user/project settings and skill discovery disabled. Unsupported CLI flags
 or unavailable sandbox facilities fail explicitly; the helper never retries
@@ -331,6 +345,7 @@ Each attempt creates a separate `analysis-<reviewer>-<random>/` directory:
   preparation warnings.
 
 The saved manifest's optional `analysis` object records reviewer, requested model,
+whether web search was enabled as `web_search`,
 timestamps, artifact paths, state, finding count, the selected check files
 as `check_paths`, and, when nonzero, `security_count` and `unanchored_count`.
 Findings must include priority, a repository-relative path, a valid line

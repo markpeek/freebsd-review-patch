@@ -73,6 +73,8 @@ freebsd-review --manifest /path/to/manifest.json --reviewer claude --json
 
 The selected CLI must be installed and authenticated. `--model` overrides
 its default model, and `--review-timeout` bounds the review process.
+The reviewer may search the web; its queries leave the machine, so pass
+`--web-search=false` for private or embargoed patches.
 Read `analysis` in the returned manifest for state, finding count, report,
 and log paths. Runs are inspection-only and cannot run builds or tests.
 The original preparation artifacts remain usable after a reviewer failure.

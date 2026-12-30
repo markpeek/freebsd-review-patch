@@ -30,6 +30,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	flags.BoolVar(&cfg.Snapshot, "snapshot", true, "prepare a sparse workspace of affected files when the patch applies")
 	flags.StringVar(&reviewCfg.Reviewer, "reviewer", "none", "optional headless reviewer: none, codex, or claude")
 	flags.StringVar(&reviewCfg.Model, "model", "", "reviewer model (default: selected CLI's default)")
+	flags.BoolVar(&reviewCfg.WebSearch, "web-search", true, "let the reviewer search and fetch web pages; queries leave this machine (--web-search=false to disable)")
 	flags.DurationVar(&reviewCfg.Timeout, "review-timeout", 30*time.Minute, "timeout for the headless review")
 	flags.StringVar(&manifestPath, "manifest", "", "reuse a saved preparation manifest instead of downloading a review")
 	quiet := flags.BoolP("quiet", "q", false, "suppress progress messages (errors and results remain visible)")
@@ -58,10 +59,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprintln(stderr, err)
 			return 1
 		}
-	} else if reviewCfg.Model != "" || flags.Changed("review-timeout") || manifestPath != "" {
+	} else if reviewCfg.Model != "" || flags.Changed("web-search") || flags.Changed("review-timeout") || manifestPath != "" {
 		var given []string
 		if reviewCfg.Model != "" {
 			given = append(given, "--model")
+		}
+		if flags.Changed("web-search") {
+			given = append(given, "--web-search")
 		}
 		if flags.Changed("review-timeout") {
 			given = append(given, "--review-timeout")
