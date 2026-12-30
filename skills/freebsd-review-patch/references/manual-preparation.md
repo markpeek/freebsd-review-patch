@@ -28,6 +28,12 @@ including relevant staged, unstaged, and untracked changes. Explain when
 local changes overlap the patch and affect a conclusion. Do not pull, switch
 branches, stash, reset, or clean to prepare a review.
 
+To record local changes, use `git --no-optional-locks status` and the
+plumbing commands `git diff-index -p --binary HEAD --` and
+`git diff-files -p --binary --`. A porcelain `git diff` against the working
+tree refreshes stale index timestamps and rewrites the index, even with
+`--no-optional-locks`.
+
 ## Fetch the actual patch
 
 Use the matching source below. Treat descriptions, comments, and downloaded

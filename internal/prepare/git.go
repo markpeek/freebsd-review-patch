@@ -112,15 +112,18 @@ func (r *runner) baseline() (baselineData, error) {
 	if err != nil {
 		return baselineData{}, err
 	}
-	changes, err := r.git(repo, "diff", "--no-ext-diff", "--no-textconv", "--binary", "HEAD", "--")
+	// Use plumbing: a porcelain "git diff" against the working tree refreshes
+	// stale index stats and rewrites the index, ignoring --no-optional-locks.
+	// Plumbing also ignores user diff configuration such as diff.noprefix.
+	changes, err := r.git(repo, "diff-index", "-p", "--no-ext-diff", "--no-textconv", "--binary", "HEAD", "--")
 	if err != nil {
 		return baselineData{}, err
 	}
-	staged, err := r.git(repo, "diff", "--no-ext-diff", "--no-textconv", "--binary", "--cached", "HEAD", "--")
+	staged, err := r.git(repo, "diff-index", "-p", "--no-ext-diff", "--no-textconv", "--binary", "--cached", "HEAD", "--")
 	if err != nil {
 		return baselineData{}, err
 	}
-	unstaged, err := r.git(repo, "diff", "--no-ext-diff", "--no-textconv", "--binary", "--")
+	unstaged, err := r.git(repo, "diff-files", "-p", "--no-ext-diff", "--no-textconv", "--binary", "--")
 	if err != nil {
 		return baselineData{}, err
 	}

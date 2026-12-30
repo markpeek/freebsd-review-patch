@@ -169,6 +169,10 @@ artifacts are saved in a new temporary directory:
 - `status.z` and `local.patch`: NUL-delimited Git porcelain status and
   the tracked working-tree changes against HEAD. `staged.patch` and
   `unstaged.patch` also record the index and working-tree deltas separately.
+  The patches come from `git diff-index` and `git diff-files`, which never
+  rewrite the index and ignore personal diff settings; they do not detect
+  renames. A manifest prepared by an earlier version whose local changes
+  include renames, or that used such settings, may need preparing again.
 - `context/`: review metadata and discussion; GitHub also includes commits
   and check results. Differential includes HTML and extracted text.
 - `apply-check.txt`: applicability diagnostics.

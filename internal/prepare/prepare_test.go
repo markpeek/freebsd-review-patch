@@ -649,6 +649,39 @@ func TestGitOutputLimit(t *testing.T) {
 	}
 }
 
+// TestStaleIndexStatsKeepIndex covers a tracked file whose content matches the
+// index but whose timestamps do not, as after a build or checkout touches it.
+// A porcelain "git diff" refreshes such entries and rewrites the index even
+// with --no-optional-locks; preparation and verification must not.
+func TestStaleIndexStatsKeepIndex(t *testing.T) {
+	cfg := testConfig(t, githubHandler)
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(filepath.Join(cfg.Repo, "file.txt"), later, later); err != nil {
+		t.Fatal(err)
+	}
+	indexPath := filepath.Join(cfg.Repo, ".git", "index")
+	index, err := os.ReadFile(indexPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := Run(context.Background(), cfg)
+	if m != nil {
+		cleanupArtifacts(t, m)
+	}
+	if err != nil || m.State != "ready" || m.Baseline.Dirty {
+		t.Fatalf("prepare with stale index stats: %+v, %v", m, err)
+	}
+	if after, _ := os.ReadFile(indexPath); !bytes.Equal(index, after) {
+		t.Fatal("preparation rewrote the checkout index")
+	}
+	if err := VerifyBaseline(context.Background(), m, cfg.Timeout, cfg.MaxBytes); err != nil {
+		t.Fatalf("verify with stale index stats: %v", err)
+	}
+	if after, _ := os.ReadFile(indexPath); !bytes.Equal(index, after) {
+		t.Fatal("baseline verification rewrote the checkout index")
+	}
+}
+
 func TestIndexChangesDuringFetch(t *testing.T) {
 	var repo string
 	var changeOnce sync.Once

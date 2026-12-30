@@ -58,6 +58,12 @@ func preparedFixture(t *testing.T) *prepare.Manifest {
 	writeTestFile(t, filepath.Join(repo, "file.go"), proposed)
 	patch := gitTest(t, repo, "diff", "--binary", "HEAD")
 	writeTestFile(t, filepath.Join(repo, "file.go"), base)
+	// Leave the index stats stale, as a build or checkout would, so that any
+	// index refresh during a review shows up as a changed index.
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(filepath.Join(repo, "file.go"), later, later); err != nil {
+		t.Fatal(err)
+	}
 	m := &prepare.Manifest{
 		Schema: 1, State: "ready", Directory: artifacts, ManifestPath: filepath.Join(artifacts, "manifest.json"),
 		Review:   prepare.Review{Source: "differential", ID: "D42", URL: "https://reviews.freebsd.org/D42", DiffID: "99"},
