@@ -282,9 +282,11 @@ variables for CLI authentication, including `CLAUDE_CONFIG_DIR` for a
 Claude login outside `~/.claude`); `GITHUB_TOKEN` and `GH_TOKEN` are never
 passed. When the helper runs inside a Claude Code session, that session's
 own variables (`CLAUDE_CODE_MESSAGING_*`, `CLAUDE_CODE_SESSION_*`,
-`CLAUDE_CODE_CHILD_*`, and its launch details) are withheld as well. Codex's read-only sandbox restricts writes, not reads, so the
-reviewer can read files your account can read. Review untrusted patches
-only where that is acceptable.
+`CLAUDE_CODE_CHILD_*`, and its launch details) are withheld as well.
+Codex's read-only sandbox restricts writes, not reads, so the reviewer can
+read files your account can read, including other repositories and their
+history; in practice Codex searches branches and later commits. Review
+untrusted patches only where that is acceptable.
 
 Both reviewers receive the prepared manifest and the same
 [review guidance](skills/freebsd-review-patch/references/review-guidance.md)
@@ -343,7 +345,11 @@ correct.
 A successful review exits zero even when it reports defects. An empty
 findings array is a completed review with zero findings. Authentication
 failures, timeouts, nonzero CLI exits, and malformed or missing structured
-results exit nonzero and set an explicit analysis error state. Preparation
+results exit nonzero and set an explicit analysis error state. When the
+reviewer CLI explains the failure in its output, the error quotes that
+explanation as one bounded line. A reviewer may decline a review whose
+subject is security-sensitive: Codex has refused some FreeBSD security
+reviews as a possible cybersecurity risk. Preparation
 stays `ready`, and its artifacts can be reused. Earlier attempts remain on
 disk when rerunning against the same manifest, and the manifest lists them
 in `previous_analyses`.

@@ -2,6 +2,7 @@ package review
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/markpeek/freebsd-review-patch/internal/prepare"
 	reviewskill "github.com/markpeek/freebsd-review-patch/skills/freebsd-review-patch"
@@ -312,7 +314,7 @@ func execute(ctx context.Context, cancel context.CancelFunc, cfg Config, m *prep
 		return nil, fmt.Errorf("headless review stopped: %w", ctx.Err())
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%s process failed: %w; inspect the saved logs", cfg.Reviewer, err)
+		return nil, fmt.Errorf("%s process failed: %w%s; inspect the saved logs", cfg.Reviewer, err, reported(cfg.Reviewer, a.Events, cfg.MaxBytes))
 	}
 	if closeErr != nil {
 		return nil, closeErr
@@ -337,9 +339,65 @@ func execute(ctx context.Context, cancel context.CancelFunc, cfg Config, m *prep
 		return nil, errors.New("claude returned invalid JSON; inspect the saved logs")
 	}
 	if envelope.Type != "result" || envelope.Subtype != "success" || envelope.IsError || len(envelope.Structured) == 0 {
-		return nil, errors.New("claude did not return a successful structured result; inspect the saved logs")
+		return nil, fmt.Errorf("claude did not return a successful structured result%s; inspect the saved logs", reported("claude", a.Events, cfg.MaxBytes))
 	}
 	return envelope.Structured, nil
+}
+
+// maxReportedMessage bounds the reviewer's own error text in diagnostics.
+const maxReportedMessage = 300
+
+// reported returns the last error message the reviewer CLI recorded in its
+// event log, as ": <reviewer> reported "<message>"", or "" when there is
+// none. Reviewers explain refusals, authentication failures, and usage limits
+// there. The text is untrusted: it is reduced to one bounded line of
+// printable characters and quoted.
+func reported(reviewer, events string, maxBytes int64) string {
+	data, err := readFile(events, maxBytes)
+	if err != nil {
+		return ""
+	}
+	var message string
+	if reviewer == "codex" {
+		for _, line := range bytes.Split(data, []byte("\n")) {
+			var event struct {
+				Type    string `json:"type"`
+				Message string `json:"message"`
+				Error   struct {
+					Message string `json:"message"`
+				} `json:"error"`
+			}
+			if json.Unmarshal(line, &event) != nil || (event.Type != "error" && event.Type != "turn.failed") {
+				continue
+			}
+			if event.Message != "" {
+				message = event.Message
+			} else if event.Error.Message != "" {
+				message = event.Error.Message
+			}
+		}
+	} else {
+		var envelope struct {
+			IsError bool   `json:"is_error"`
+			Result  string `json:"result"`
+		}
+		if json.Unmarshal(data, &envelope) == nil && envelope.IsError {
+			message = envelope.Result
+		}
+	}
+	message = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		if unicode.IsPrint(r) {
+			return r
+		}
+		return ' '
+	}, message)), " ")
+	if message == "" {
+		return ""
+	}
+	if runes := []rune(message); len(runes) > maxReportedMessage {
+		message = string(runes[:maxReportedMessage]) + "..."
+	}
+	return fmt.Sprintf(": %s reported %q", reviewer, message)
 }
 
 func codexCompleted(name string, maxBytes int64) error {
@@ -359,7 +417,7 @@ func codexCompleted(name string, maxBytes int64) error {
 			return errors.New("codex returned invalid event JSON; inspect the saved logs")
 		}
 		if event.Type == "error" || event.Type == "turn.failed" {
-			return errors.New("codex reported a failed turn; inspect the saved logs")
+			return fmt.Errorf("codex reported a failed turn%s; inspect the saved logs", reported("codex", name, maxBytes))
 		}
 		if event.Type == "turn.completed" {
 			complete = true

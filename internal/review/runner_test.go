@@ -164,6 +164,22 @@ func TestReviewerProcess(t *testing.T) {
 		_, _ = fmt.Fprint(os.Stdout, strings.Repeat("x", 1<<20))
 		os.Exit(0)
 	}
+	if mode == "refused" || mode == "refused-exit0" {
+		// A reviewer declining the request explains why in its event log.
+		message := "This content was flagged\nfor review.\x1b[31m " + strings.Repeat("long ", 100)
+		if strings.Contains(strings.Join(os.Args, " "), "--output-last-message") {
+			text, _ := json.Marshal(message)
+			_, _ = fmt.Fprintln(os.Stdout, `{"type":"thread.started"}`)
+			_, _ = fmt.Fprintf(os.Stdout, "{\"type\":\"error\",\"message\":%s}\n", text)
+			_, _ = fmt.Fprintf(os.Stdout, "{\"type\":\"turn.failed\",\"error\":{\"message\":%s}}\n", text)
+		} else {
+			_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"type": "result", "subtype": "success", "is_error": true, "result": message})
+		}
+		if mode == "refused" {
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
 	if mode == "mutate" {
 		_ = os.WriteFile("file.go", []byte("unexpected mutation\n"), 0600)
 	}
@@ -275,6 +291,32 @@ func TestHeadlessReview(t *testing.T) {
 				t.Fatalf("earlier attempt not preserved: %+v", loaded.Previous)
 			}
 		})
+	}
+}
+
+// TestReviewerRefusal reports the reviewer's own explanation, sanitized and
+// bounded, when it declines a review, whatever its exit status.
+func TestReviewerRefusal(t *testing.T) {
+	fakeReviewers(t)
+	for _, backend := range []string{"codex", "claude"} {
+		for _, mode := range []string{"refused", "refused-exit0"} {
+			t.Run(backend+"/"+mode, func(t *testing.T) {
+				m := preparedFixture(t)
+				t.Setenv("FREEBSD_REVIEW_TEST_MODE", mode)
+				err := Run(context.Background(), reviewerConfig(backend), m)
+				if err == nil {
+					t.Fatal("refused review succeeded")
+				}
+				text := err.Error()
+				if !strings.Contains(text, backend+` reported "This content was flagged for review. [31m long`) ||
+					strings.ContainsAny(text, "\n\x1b") || !strings.Contains(text, `..."; inspect the saved logs`) || len(text) > 600 {
+					t.Fatalf("refusal not reported safely: %q", text)
+				}
+				if m.Analysis.Error != text {
+					t.Fatalf("manifest error %q differs from %q", m.Analysis.Error, text)
+				}
+			})
+		}
 	}
 }
 
