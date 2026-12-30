@@ -13,7 +13,7 @@ func TestFindingPatchSides(t *testing.T) {
 	for _, tc := range []struct {
 		name, patch, side string
 		line              int
-		valid             bool
+		anchored          bool
 	}{
 		{"deleted old side", deleted, "old", 1, true},
 		{"deleted new side", deleted, "new", 1, false},
@@ -38,9 +38,12 @@ func TestFindingPatchSides(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = parseReport(data, m, 1<<20)
-			if (err == nil) != tc.valid {
-				t.Fatalf("finding acceptance: want %t, error: %v", tc.valid, err)
+			parsed, err := parseReport(data, m, 1<<20)
+			if err != nil {
+				t.Fatalf("rejected a structurally valid finding: %v", err)
+			}
+			if (len(parsed.Findings) == 1) != tc.anchored || len(parsed.Findings)+len(parsed.Unanchored) != 1 {
+				t.Fatalf("anchoring: want %t, got %d anchored and %d unanchored", tc.anchored, len(parsed.Findings), len(parsed.Unanchored))
 			}
 		})
 	}

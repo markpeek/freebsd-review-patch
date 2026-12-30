@@ -39,6 +39,10 @@ type Report struct {
 	SecurityNotes []string  `json:"security_notes"`
 	Validation    []string  `json:"validation"`
 	Limitations   []string  `json:"limitations"`
+	// Unanchored holds findings whose path or lines are not in a patch
+	// hunk. The helper moves them here rather than discarding the review;
+	// the reviewer never supplies this field.
+	Unanchored []Finding `json:"unanchored_findings,omitempty"`
 }
 
 // securityPrefix marks a security-relevant finding title, as the shared
@@ -49,7 +53,7 @@ const securityPrefix = "Security:"
 // must not be posted publicly as is.
 func (r *Report) SecurityCount() int {
 	count := len(r.SecurityNotes)
-	for _, finding := range r.Findings {
+	for _, finding := range append(append([]Finding(nil), r.Findings...), r.Unanchored...) {
 		if strings.HasPrefix(finding.Title, securityPrefix) {
 			count++
 		}
@@ -135,6 +139,7 @@ func parseReport(data []byte, m *prepare.Manifest, maxBytes int64) (*Report, err
 		return nil, err
 	}
 	hunks := parseHunks(string(patch), m.Strip)
+	var anchored []Finding
 	for i, finding := range report.Findings {
 		if err := requiredObject(raw.Findings[i], "priority", "title", "path", "start_line", "end_line", "side", "description", "evidence", "suggestion"); err != nil {
 			return nil, err
@@ -142,18 +147,26 @@ func parseReport(data []byte, m *prepare.Manifest, maxBytes int64) (*Report, err
 		if finding.Priority != "P0" && finding.Priority != "P1" && finding.Priority != "P2" && finding.Priority != "P3" {
 			return nil, errors.New("invalid finding priority")
 		}
-		if !changed[finding.Path] || path.IsAbs(finding.Path) || path.Clean(finding.Path) != finding.Path || strings.HasPrefix(finding.Path, "../") {
-			return nil, errors.New("finding must reference a changed repository path")
+		if finding.Path == "" || path.IsAbs(finding.Path) || path.Clean(finding.Path) != finding.Path || strings.HasPrefix(finding.Path, "../") {
+			return nil, errors.New("finding must reference a repository-relative path")
 		}
 		if finding.StartLine < 1 || finding.EndLine < finding.StartLine || (finding.Side != "new" && finding.Side != "old") {
 			return nil, errors.New("finding has an invalid line range or patch side")
 		}
-		if !inHunk(hunks[finding.Side][finding.Path], finding.StartLine, finding.EndLine) {
-			return nil, fmt.Errorf("finding %s:%d-%d is outside the patch hunks on the %s side", finding.Path, finding.StartLine, finding.EndLine, finding.Side)
-		}
 		if strings.TrimSpace(finding.Title) == "" || strings.TrimSpace(finding.Description) == "" || strings.TrimSpace(finding.Evidence) == "" {
 			return nil, errors.New("finding requires a title, description, and evidence")
 		}
+		// A wrong line number or an unchanged file must not discard the
+		// whole review: keep the finding, marked as not anchored.
+		if changed[finding.Path] && inHunk(hunks[finding.Side][finding.Path], finding.StartLine, finding.EndLine) {
+			anchored = append(anchored, finding)
+		} else {
+			report.Unanchored = append(report.Unanchored, finding)
+		}
+	}
+	report.Findings = anchored
+	if report.Findings == nil {
+		report.Findings = []Finding{}
 	}
 	for _, list := range [][]string{report.SecurityNotes, report.Validation, report.Limitations} {
 		for _, item := range list {
@@ -163,10 +176,43 @@ func parseReport(data []byte, m *prepare.Manifest, maxBytes int64) (*Report, err
 		}
 	}
 	rank := map[string]int{"P0": 0, "P1": 1, "P2": 2, "P3": 3}
-	sort.SliceStable(report.Findings, func(i, j int) bool {
-		return rank[report.Findings[i].Priority] < rank[report.Findings[j].Priority]
-	})
+	for _, list := range [][]Finding{report.Findings, report.Unanchored} {
+		sort.SliceStable(list, func(i, j int) bool { return rank[list[i].Priority] < rank[list[j].Priority] })
+	}
 	return &report, nil
+}
+
+func writeFinding(out *strings.Builder, heading string, finding Finding, note string) {
+	fmt.Fprintf(out, "%s [%s] %s\n\n%s:%d-%d (%s side%s)\n\n%s\n\nEvidence: %s\n\n", heading, finding.Priority, finding.Title, finding.Path, finding.StartLine, finding.EndLine, finding.Side, note, finding.Description, finding.Evidence)
+	if finding.Suggestion != "" {
+		out.WriteString("Suggested correction: " + finding.Suggestion + "\n\n")
+	}
+}
+
+// hunkSummary lists the line ranges of each patch hunk, so a reviewer can
+// place findings where the helper can anchor them.
+func hunkSummary(patch string, strip int) string {
+	hunks := parseHunks(patch, strip)
+	var lines []string
+	for _, side := range []string{"new", "old"} {
+		var paths []string
+		for p := range hunks[side] {
+			paths = append(paths, p)
+		}
+		sort.Strings(paths)
+		for _, p := range paths {
+			var ranges []string
+			for _, r := range hunks[side][p] {
+				if r.last >= r.first {
+					ranges = append(ranges, fmt.Sprintf("%d-%d", r.first, r.last))
+				}
+			}
+			if len(ranges) > 0 {
+				lines = append(lines, fmt.Sprintf("- %s side %s: %s", side, p, strings.Join(ranges, ", ")))
+			}
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // lineRange is an inclusive range of lines on one side of a patch.
@@ -277,13 +323,19 @@ func renderReport(m *prepare.Manifest, report *Report) string {
 			"> Security Team (secteam@FreeBSD.org).\n\n")
 	}
 	out.WriteString(report.Summary + "\n\n")
-	if len(report.Findings) == 0 {
+	if len(report.Findings) == 0 && len(report.Unanchored) == 0 {
 		out.WriteString("No actionable defects were reported.\n\n")
 	}
 	for _, finding := range report.Findings {
-		fmt.Fprintf(&out, "## [%s] %s\n\n%s:%d-%d (%s side)\n\n%s\n\nEvidence: %s\n\n", finding.Priority, finding.Title, finding.Path, finding.StartLine, finding.EndLine, finding.Side, finding.Description, finding.Evidence)
-		if finding.Suggestion != "" {
-			out.WriteString("Suggested correction: " + finding.Suggestion + "\n\n")
+		writeFinding(&out, "##", finding, "")
+	}
+	if len(report.Unanchored) > 0 {
+		out.WriteString("## Findings outside the patch hunks\n\n" +
+			"The reviewer placed these findings in unchanged files or outside the\n" +
+			"patch hunks on the stated side, so they could not be anchored to the\n" +
+			"patch. The line numbers may be wrong; check each location first.\n\n")
+		for _, finding := range report.Unanchored {
+			writeFinding(&out, "###", finding, ", not in a patch hunk")
 		}
 	}
 	for _, section := range []struct {

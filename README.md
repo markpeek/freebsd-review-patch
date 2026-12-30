@@ -330,9 +330,15 @@ Each attempt creates a separate `analysis-<reviewer>-<random>/` directory:
 
 The saved manifest's optional `analysis` object records reviewer, requested model,
 timestamps, artifact paths, state, finding count, the selected check files
-as `check_paths`, and, when nonzero, `security_count`. Findings must include
-priority, a changed repository path, a line range inside a patch hunk on the
-stated side, description, and evidence. Structural validation does not prove the findings are correct.
+as `check_paths`, and, when nonzero, `security_count` and `unanchored_count`.
+Findings must include priority, a repository-relative path, a valid line
+range and patch side, description, and evidence; a review missing any of
+these fails. The request lists the patch hunk ranges. A finding in an
+unchanged file or outside the hunks on its side does not fail the review:
+it moves to `unanchored_findings` in `findings.json` and to a "Findings
+outside the patch hunks" section of `review.md`, because its line numbers
+may be wrong. Structural validation does not prove the findings are
+correct.
 
 A successful review exits zero even when it reports defects. An empty
 findings array is a completed review with zero findings. Authentication

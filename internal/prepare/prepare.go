@@ -91,6 +91,7 @@ type Analysis struct {
 	Report      string   `json:"report_path,omitempty"`
 	Count       *int     `json:"finding_count,omitempty"`
 	Security    *int     `json:"security_count,omitempty"`
+	Unanchored  *int     `json:"unanchored_count,omitempty"`
 	Checks      []string `json:"check_paths,omitempty"`
 	StartedAt   string   `json:"started_at"`
 	FinishedAt  string   `json:"finished_at,omitempty"`

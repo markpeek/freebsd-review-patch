@@ -176,6 +176,8 @@ func TestReviewerProcess(t *testing.T) {
 		result = `{"summary":"No actionable defects found.","findings":[],"security_notes":[],"validation":[],"limitations":["Inspection only."]}`
 	case "security":
 		result = securityReport
+	case "unanchored":
+		result = strings.Replace(validReport, `"start_line":4,"end_line":4`, `"start_line":9999,"end_line":9999`, 1)
 	case "malformed":
 		result = `{}`
 	}
@@ -424,8 +426,13 @@ func TestInvalidFindings(t *testing.T) {
 		strings.Replace(validReport, `"path":"file.go"`, `"path":"../outside"`, 1),
 		strings.Replace(validReport, `"start_line":4`, `"start_line":0`, 1),
 		strings.Replace(validReport, `"P2"`, `"P9"`, 1),
-		strings.Replace(validReport, `"start_line":4,"end_line":4`, `"start_line":9999,"end_line":9999`, 1),
-		strings.Replace(validReport, `"start_line":4,"end_line":4`, `"start_line":4,"end_line":6`, 1),
+		strings.Replace(validReport, `"path":"file.go"`, `"path":"/etc/passwd"`, 1),
+		strings.Replace(validReport, `"path":"file.go"`, `"path":"./file.go"`, 1),
+		strings.Replace(validReport, `"path":"file.go"`, `"path":""`, 1),
+		strings.Replace(validReport, `"start_line":4,"end_line":4`, `"start_line":5,"end_line":4`, 1),
+		strings.Replace(validReport, `"side":"new"`, `"side":"both"`, 1),
+		strings.Replace(validReport, `"title":"Preserve the zero-divisor guard"`, `"title":" "`, 1),
+		strings.Replace(validReport, `"security_notes":[]`, `"security_notes":[],"unanchored_findings":[]`, 1),
 		strings.Replace(validReport, `"suggestion":"Retain the guard."`, `"unexpected":true`, 1),
 	} {
 		if _, err := parseReport([]byte(data), m, 1<<20); err == nil {
@@ -544,8 +551,56 @@ func TestFindingHunkRanges(t *testing.T) {
 	if _, err := parseReport([]byte(old), m, 1<<20); err != nil {
 		t.Fatalf("rejected old-side range inside hunk: %v", err)
 	}
-	if _, err := parseReport([]byte(strings.Replace(old, `"end_line":6`, `"end_line":9`, 1)), m, 1<<20); err == nil {
-		t.Fatal("accepted old-side range past the hunk")
+	past, err := parseReport([]byte(strings.Replace(old, `"end_line":6`, `"end_line":9`, 1)), m, 1<<20)
+	if err != nil || len(past.Findings) != 0 || len(past.Unanchored) != 1 {
+		t.Fatalf("old-side range past the hunk was not kept as unanchored: %+v, %v", past, err)
+	}
+}
+
+// TestUnanchoredFindings keeps a review whose findings name wrong lines or
+// unchanged files, rather than discarding it, and marks those findings.
+func TestUnanchoredFindings(t *testing.T) {
+	m := preparedFixture(t)
+	finding := validReport[strings.Index(validReport, `{"priority"`):strings.Index(validReport, `],"security_notes"`)]
+	wrongLine := strings.Replace(strings.Replace(finding, `"start_line":4,"end_line":4`, `"start_line":9999,"end_line":9999`, 1), `"P2"`, `"P1"`, 1)
+	otherFile := strings.Replace(strings.Replace(finding, `"path":"file.go"`, `"path":"caller.go"`, 1), `"title":"Preserve`, `"title":"Security: Preserve`, 1)
+	data := `{"summary":"s","findings":[` + finding + `,` + otherFile + `,` + wrongLine + `],"security_notes":[],"validation":[],"limitations":[]}`
+	report, err := parseReport([]byte(data), m, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Findings) != 1 || len(report.Unanchored) != 2 || report.Unanchored[0].Priority != "P1" || report.SecurityCount() != 1 {
+		t.Fatalf("unexpected anchoring: %+v", report)
+	}
+	text := renderReport(m, report)
+	for _, want := range []string{"## [P2] Preserve the zero-divisor guard", "## Findings outside the patch hunks", "### [P1] Preserve", "file.go:9999-9999 (new side, not in a patch hunk)", "caller.go:4-4", "Not for public posting"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("report lacks %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "No actionable defects") {
+		t.Error("report with unanchored findings claims no defects")
+	}
+	only := `{"summary":"s","findings":[` + wrongLine + `],"security_notes":[],"validation":[],"limitations":[]}`
+	report, err = parseReport([]byte(only), m, 1<<20)
+	if err != nil || len(report.Findings) != 0 || report.Findings == nil || strings.Contains(renderReport(m, report), "No actionable defects") {
+		t.Fatalf("report with only unanchored findings: %+v, %v", report, err)
+	}
+}
+
+func TestHeadlessUnanchoredCount(t *testing.T) {
+	fakeReviewers(t)
+	t.Setenv("FREEBSD_REVIEW_TEST_MODE", "unanchored")
+	m := preparedFixture(t)
+	if err := Run(context.Background(), reviewerConfig("claude"), m); err != nil {
+		t.Fatal(err)
+	}
+	if m.Analysis.Count == nil || *m.Analysis.Count != 0 || m.Analysis.Unanchored == nil || *m.Analysis.Unanchored != 1 {
+		t.Fatalf("unanchored finding not recorded: %+v", m.Analysis)
+	}
+	prompt, err := os.ReadFile(m.Analysis.Prompt)
+	if err != nil || !strings.Contains(string(prompt), "Patch hunk line ranges") || !strings.Contains(string(prompt), "- new side file.go: 1-5") {
+		t.Fatalf("prompt lacks hunk ranges: %v\n%s", err, prompt)
 	}
 }
 

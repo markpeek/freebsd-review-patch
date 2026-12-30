@@ -51,7 +51,7 @@ func (cfg Config) Validate() error {
 	return nil
 }
 
-func prompt(m *prepare.Manifest, checks []string) (string, error) {
+func prompt(m *prepare.Manifest, checks []string, maxBytes int64) (string, error) {
 	// Exclude earlier analysis output so a fresh reviewer is not anchored on it.
 	input := *m
 	input.Analysis, input.Previous = nil, nil
@@ -59,6 +59,12 @@ func prompt(m *prepare.Manifest, checks []string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	patch, err := readFile(m.Patch, maxBytes)
+	if err != nil {
+		return "", err
+	}
+	hunkText := "Patch hunk line ranges (place each finding inside one of these on its side;\n" +
+		"a finding elsewhere is reported as not anchored to the patch):\n" + hunkSummary(string(patch), m.Strip) + "\n\n"
 	checkText := "No detailed check file matched this patch; skip the guidance's checks/ files.\n"
 	if len(checks) > 0 {
 		checkText = "Detailed check files selected for the changed paths (read each before reviewing;\n" +
@@ -90,7 +96,7 @@ Use repository-relative finding paths and explicit new/old patch-side line range
 The host will add authoritative review version, baseline, and preparation warnings.
 
 Prepared manifest (paths point to files you can read):
-` + string(manifest) + "\n\n" + checkText + "\nShared review guidance:\n" + reviewskill.Guidance, nil
+` + string(manifest) + "\n\n" + hunkText + checkText + "\nShared review guidance:\n" + reviewskill.Guidance, nil
 }
 
 // Run attaches a separate analysis state. A failed review never changes a ready
@@ -144,7 +150,7 @@ func Run(ctx context.Context, cfg Config, m *prepare.Manifest) (resultErr error)
 	if len(checks) > 0 {
 		cfg.progress(fmt.Sprintf("Selected %d detailed check files for the changed paths.", len(checks)))
 	}
-	text, err := prompt(m, checks)
+	text, err := prompt(m, checks, cfg.MaxBytes)
 	if err != nil {
 		return err
 	}
@@ -194,6 +200,10 @@ func Run(ctx context.Context, cfg Config, m *prepare.Manifest) (resultErr error)
 	a.Findings, a.Report = findings, reportPath
 	count, security := len(report.Findings), report.SecurityCount()
 	a.Count = &count
+	if unanchored := len(report.Unanchored); unanchored > 0 {
+		a.Unanchored = &unanchored
+		cfg.progress(fmt.Sprintf("%d findings could not be anchored to the patch hunks; see the report.", unanchored))
+	}
 	if security > 0 {
 		a.Security = &security
 		cfg.progress(fmt.Sprintf("Review has %d security-relevant findings or notes; do not post it publicly as is.", security))
