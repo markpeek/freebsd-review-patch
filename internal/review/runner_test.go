@@ -18,7 +18,7 @@ import (
 	"github.com/markpeek/freebsd-review-patch/internal/prepare"
 )
 
-const validReport = `{"summary":"The patch introduces a division-by-zero regression.","findings":[{"priority":"P2","title":"Preserve the zero-divisor guard","path":"file.go","start_line":4,"end_line":4,"side":"new","description":"Calling Divide(0) now panics.","evidence":"The patch removes the x == 0 check before 10 / x.","suggestion":"Retain the guard."}],"security_notes":[],"validation":["Inspected the changed function and patch."],"limitations":["Build and runtime validation were not performed."]}`
+const validReport = `{"summary":"The patch introduces a division-by-zero regression.","findings":[{"priority":"P2","title":"Preserve the zero-divisor guard","path":"file.go","start_line":4,"end_line":4,"side":"new","description":"Calling Divide(0) now panics.","evidence":"The patch removes the x == 0 check before 10 / x.","suggestion":"Retain the guard.","security":false}],"security_notes":[],"validation":["Inspected the changed function and patch."],"limitations":["Build and runtime validation were not performed."]}`
 
 func writeTestFile(t *testing.T, path, content string) {
 	t.Helper()
@@ -401,8 +401,9 @@ func TestReviewerFailures(t *testing.T) {
 
 // securityReport has a security finding in patch lines and a note about code
 // the tree already contains.
-var securityReport = strings.Replace(strings.Replace(validReport,
+var securityReport = strings.Replace(strings.Replace(strings.Replace(validReport,
 	`"title":"Preserve the zero-divisor guard"`, `"title":"Security: Preserve the zero-divisor guard"`, 1),
+	`"security":false`, `"security":true`, 1),
 	`"security_notes":[]`, `"security_notes":["Divide's caller in other.go trusts an unchecked length."]`, 1)
 
 func TestSecurityFindingsMarkReport(t *testing.T) {
@@ -414,6 +415,10 @@ func TestSecurityFindingsMarkReport(t *testing.T) {
 		{"ordinary findings", validReport, 0},
 		{"security finding and note", securityReport, 2},
 		{"security note only", strings.Replace(validReport, `"security_notes":[]`, `"security_notes":["Existing code."]`, 1), 1},
+		{"security flag without title prefix", strings.Replace(validReport, `"security":false`, `"security":true`, 1), 1},
+		{"title prefix in other case and markup", strings.Replace(validReport, `"title":"Preserve`, `"title":" **security:** Preserve`, 1), 1},
+		{"bracketed title prefix", strings.Replace(validReport, `"title":"Preserve`, `"title":"[Security] Preserve`, 1), 1},
+		{"word starting with security", strings.Replace(validReport, `"title":"Preserve`, `"title":"Securely preserve`, 1), 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			report, err := parseReport([]byte(tc.data), m, 1<<20)
@@ -422,6 +427,11 @@ func TestSecurityFindingsMarkReport(t *testing.T) {
 			}
 			if report.SecurityCount() != tc.count {
 				t.Fatalf("security count: want %d, got %d", tc.count, report.SecurityCount())
+			}
+			for _, finding := range report.Findings {
+				if finding.Security != securityTitle(finding.Title) || finding.Security != (tc.count-len(report.SecurityNotes) > 0) {
+					t.Fatalf("security flag and title disagree: %+v", finding)
+				}
 			}
 			text := renderReport(m, report)
 			if strings.Contains(text, "Not for public posting") != (tc.count > 0) {
@@ -521,6 +531,8 @@ func TestInvalidFindings(t *testing.T) {
 		strings.Replace(validReport, `"side":"new"`, `"side":"both"`, 1),
 		strings.Replace(validReport, `"title":"Preserve the zero-divisor guard"`, `"title":" "`, 1),
 		strings.Replace(validReport, `"security_notes":[]`, `"security_notes":[],"unanchored_findings":[]`, 1),
+		strings.Replace(validReport, `,"security":false`, ``, 1),
+		strings.Replace(validReport, `"security":false`, `"security":"no"`, 1),
 		strings.Replace(validReport, `"suggestion":"Retain the guard."`, `"unexpected":true`, 1),
 	} {
 		if _, err := parseReport([]byte(data), m, 1<<20); err == nil {
@@ -616,17 +628,18 @@ func TestChildEnvAllowlist(t *testing.T) {
 		"CLAUDE_CODE_SESSION_ATTENDED=1", "CLAUDE_CODE_CHILD_SESSION=1",
 		"CLAUDE_CODE_CHILD_NOTES_DIR=/n", "CLAUDE_CODE_ENTRYPOINT=cli",
 		"CLAUDE_CODE_EXECPATH=/x", "CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS=1",
-		"CLAUDE_PID=1",
+		"CLAUDE_PID=1", "CLAUDE_CODE_FUTURE_SESSION_PORT=9",
+		"CLAUDE_CODE_SKIP_VERTEX_AUTH=1",
 	}, "/src")
 	got := strings.Join(env, "\n")
 	for _, want := range []string{"PATH=/bin", "HOME=/home/u", "LC_ALL=C", "ANTHROPIC_API_KEY=k", "FREEBSD_REVIEW_HEADLESS=1", "PWD=/src",
-		"CLAUDE_CONFIG_DIR=/home/u/.claude-alt", "CLAUDE_CODE_OAUTH_TOKEN=o", "CLAUDE_CODE_USE_BEDROCK=1"} {
+		"CLAUDE_CONFIG_DIR=/home/u/.claude-alt", "CLAUDE_CODE_OAUTH_TOKEN=o", "CLAUDE_CODE_USE_BEDROCK=1", "CLAUDE_CODE_SKIP_VERTEX_AUTH=1"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %s in %q", want, got)
 		}
 	}
 	for _, bad := range []string{"GITHUB_TOKEN", "GH_TOKEN", "CLAUDECODE", "PWD=/old", "SECRET_CLOUD_KEY", "HEADLESS=0",
-		"MESSAGING", "SESSION_ID", "SESSION_ATTENDED", "CHILD_", "ENTRYPOINT", "EXECPATH", "STARTER_", "CLAUDE_PID"} {
+		"MESSAGING", "SESSION_ID", "SESSION_ATTENDED", "CHILD_", "ENTRYPOINT", "EXECPATH", "STARTER_", "CLAUDE_PID", "FUTURE_SESSION_PORT"} {
 		if strings.Contains(got, bad) {
 			t.Errorf("leaked %s in %q", bad, got)
 		}

@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/markpeek/freebsd-review-patch/internal/prepare"
 )
@@ -31,6 +32,8 @@ type Finding struct {
 	Description string `json:"description"`
 	Evidence    string `json:"evidence"`
 	Suggestion  string `json:"suggestion"`
+	// Security marks a security-relevant defect in lines the patch adds.
+	Security bool `json:"security"`
 }
 
 type Report struct {
@@ -49,12 +52,23 @@ type Report struct {
 // review guidance requires.
 const securityPrefix = "Security:"
 
+// securityTitle reports whether a title is marked security-relevant, also
+// when the reviewer varies the case or wraps the word in markup or brackets.
+func securityTitle(title string) bool {
+	word := strings.ToLower(strings.TrimLeft(title, " \t*_`[("))
+	if !strings.HasPrefix(word, "security") {
+		return false
+	}
+	rest := strings.TrimPrefix(word, "security")
+	return rest == "" || !unicode.IsLetter([]rune(rest)[0])
+}
+
 // SecurityCount counts security-relevant findings and notes. A report with any
 // must not be posted publicly as is.
 func (r *Report) SecurityCount() int {
 	count := len(r.SecurityNotes)
 	for _, finding := range append(append([]Finding(nil), r.Findings...), r.Unanchored...) {
-		if strings.HasPrefix(finding.Title, securityPrefix) {
+		if finding.Security {
 			count++
 		}
 	}
@@ -141,7 +155,7 @@ func parseReport(data []byte, m *prepare.Manifest, maxBytes int64) (*Report, err
 	hunks := parseHunks(string(patch), m.Strip)
 	var anchored []Finding
 	for i, finding := range report.Findings {
-		if err := requiredObject(raw.Findings[i], "priority", "title", "path", "start_line", "end_line", "side", "description", "evidence", "suggestion"); err != nil {
+		if err := requiredObject(raw.Findings[i], "priority", "title", "path", "start_line", "end_line", "side", "description", "evidence", "suggestion", "security"); err != nil {
 			return nil, err
 		}
 		if finding.Priority != "P0" && finding.Priority != "P1" && finding.Priority != "P2" && finding.Priority != "P3" {
@@ -155,6 +169,13 @@ func parseReport(data []byte, m *prepare.Manifest, maxBytes int64) (*Report, err
 		}
 		if strings.TrimSpace(finding.Title) == "" || strings.TrimSpace(finding.Description) == "" || strings.TrimSpace(finding.Evidence) == "" {
 			return nil, errors.New("finding requires a title, description, and evidence")
+		}
+		// Either marker makes the finding security-relevant; keep both in
+		// step so the saved findings and the rendered title agree.
+		if securityTitle(finding.Title) {
+			finding.Security = true
+		} else if finding.Security {
+			finding.Title = securityPrefix + " " + finding.Title
 		}
 		// A wrong line number or an unchanged file must not discard the
 		// whole review: keep the finding, marked as not anchored.

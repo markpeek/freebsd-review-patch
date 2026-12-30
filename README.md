@@ -297,9 +297,11 @@ Reviewer processes receive only an allowlisted environment (execution,
 proxy, locale, and Anthropic, OpenAI, Codex, AWS, Google, and Azure
 variables for CLI authentication, including `CLAUDE_CONFIG_DIR` for a
 Claude login outside `~/.claude`); `GITHUB_TOKEN` and `GH_TOKEN` are never
-passed. When the helper runs inside a Claude Code session, that session's
-own variables (`CLAUDE_CODE_MESSAGING_*`, `CLAUDE_CODE_SESSION_*`,
-`CLAUDE_CODE_CHILD_*`, and its launch details) are withheld as well.
+passed. Of the `CLAUDE_CODE_*` variables, only named authentication,
+provider, and client-certificate settings pass (`CLAUDE_CODE_OAUTH_TOKEN`,
+`CLAUDE_CODE_USE_BEDROCK`, and similar). The rest, including a Claude Code
+session's own messaging, session, and launch variables when the helper runs
+inside one, are withheld.
 Codex's read-only sandbox restricts writes, not reads, so the reviewer can
 read files your account can read, including other repositories and their
 history; in practice Codex searches branches and later commits. Review
@@ -325,7 +327,9 @@ analysis directory and names them in the request, so the prompt carries
 only the checks that apply to the changed paths.
 
 A headless review cannot ask how to route a security-relevant finding. It
-titles a defect in lines the patch adds `Security: ...` and records a
+marks a defect in lines the patch adds with `"security": true` and a
+`Security: ...` title (the helper keeps the two in step, and accepts the
+title prefix in any case or markup), and records a
 defect in code the tree already contains only under `security_notes` in
 `findings.json`, outside the patch-line findings. When either is present,
 `review.md` opens with a notice that the report is not for public posting

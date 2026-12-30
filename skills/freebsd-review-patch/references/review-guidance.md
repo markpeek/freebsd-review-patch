@@ -159,10 +159,10 @@ For a review of a committed change, or a review whose findings go to
 reviews.freebsd.org or GitHub, report a security-relevant finding to the
 user only and ask how to route it.
 
-A headless review cannot ask. It keeps the `Security:` title for a defect
-in lines the patch adds, reports a defect in code the tree already
-contains only as a security note, and keeps security details out of its
-summary, validation, and limitations. The helper then marks the report as
+A headless review cannot ask. It marks a defect in lines the patch adds
+with the finding's `security` field and the `Security:` title, reports a
+defect in code the tree already contains only as a security note, and
+keeps security details out of its summary, validation, and limitations. The helper then marks the report as
 not for public posting.
 
 After findings, briefly identify the review URL and Differential diff ID or

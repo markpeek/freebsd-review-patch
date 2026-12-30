@@ -12,7 +12,7 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["priority", "title", "path", "start_line", "end_line", "side", "description", "evidence", "suggestion"],
+        "required": ["priority", "title", "path", "start_line", "end_line", "side", "description", "evidence", "suggestion", "security"],
         "properties": {
           "priority": {"type": "string", "enum": ["P0", "P1", "P2", "P3"]},
           "title": {"type": "string", "minLength": 1},
@@ -22,7 +22,8 @@
           "side": {"type": "string", "enum": ["new", "old"]},
           "description": {"type": "string", "minLength": 1},
           "evidence": {"type": "string", "minLength": 1},
-          "suggestion": {"type": "string"}
+          "suggestion": {"type": "string"},
+          "security": {"type": "boolean"}
         }
       }
     }
