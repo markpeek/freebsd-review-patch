@@ -27,50 +27,53 @@ cp -i AGENTS-SRC.md /path/to/freebsd-src/AGENTS.md
 If the checkout already has an `AGENTS.md`, merge the relevant guidance
 from `AGENTS-SRC.md` into that file.
 
-### Codex
+### Skill and helper
 
-Copy the complete skill directory, including its `agents` subdirectory,
-into `~/.codex/skills`:
-
-```sh
-mkdir -p ~/.codex/skills
-cp -R skills/freebsd-review-patch ~/.codex/skills/
-```
-
-The installed skill should be at
-`~/.codex/skills/freebsd-review-patch/SKILL.md`.
-
-### Claude Code
-
-Copy the same skill directory into `~/.claude/skills`:
+Install the skill for both Codex and Claude Code, and the optional review
+helper, with:
 
 ```sh
-mkdir -p ~/.claude/skills
-cp -R skills/freebsd-review-patch ~/.claude/skills/
+make install
 ```
 
-The installed skill should be at
-`~/.claude/skills/freebsd-review-patch/SKILL.md`.
+This builds the helper (Go 1.25 or later) and installs it as
+`~/.local/bin/freebsd-review`, and installs the skill as
+`~/.codex/skills/freebsd-review-patch` and
+`~/.claude/skills/freebsd-review-patch`, following `CODEX_HOME` and
+`CLAUDE_CONFIG_DIR` when they are set. It replaces an installed skill
+rather than copying over it, so files removed from this repository do not
+remain. A skill directory that is a symlink, such as one pointing at
+this checkout, is left alone with a note; `make uninstall` removes only the
+link. Override the locations with `PREFIX`, `BINDIR`, `CODEX_SKILLS`, or
+`CLAUDE_SKILLS`, and stage with `DESTDIR`. Set `CODEX_SKILLS=` or
+`CLAUDE_SKILLS=` to skip a CLI, use `make install-skills` or
+`make install-bin` for one part, and `make uninstall` to remove both. The
+targets run `scripts/install-helper.sh`.
+
+Ensure `~/.local/bin` is on PATH in your agent's environment; `make
+install` warns when the install directory is not in the current PATH, or
+when another `freebsd-review` comes before it. Alternatively, place the binary at `scripts/freebsd-review` inside the
+installed skill directory; `make install-skills` keeps it there. Codex and
+Claude Code can use the same binary on the same OS and architecture.
 
 Claude Code uses the metadata and instructions in `SKILL.md`. The included
-`agents/openai.yaml` provides OpenAI-specific interface metadata and can
-remain in the copied directory.
+`agents/openai.yaml` provides OpenAI-specific interface metadata.
 
-### Optional review helper
-
-The skill works with or without the helper. To build it, use Go 1.25 or
-later from this repository's root:
+To install by hand instead, copy the complete skill directory, including
+its `agents` and `references` subdirectories, and build the helper. When
+updating, remove the old skill directory first so that files deleted from
+this repository do not remain.
 
 ```sh
+mkdir -p ~/.codex/skills ~/.claude/skills
+cp -R skills/freebsd-review-patch ~/.codex/skills/
+cp -R skills/freebsd-review-patch ~/.claude/skills/
 make build
 mkdir -p ~/.local/bin
 install -m 755 bin/freebsd-review ~/.local/bin/
 ```
 
-Ensure `~/.local/bin` is on PATH in your agent's environment. Alternatively,
-place the binary at `scripts/freebsd-review` inside the installed
-skill directory. Codex and Claude Code can use the same binary on the same
-OS and architecture.
+The skill works with or without the helper.
 
 The resulting binary uses Git and the system's HTTPS certificate trust
 store at runtime. It does not require Go, curl, Python, or the GitHub CLI
@@ -390,7 +393,8 @@ make ci
 
 `make ci` checks formatting and module files, verifies downloaded modules,
 runs `go vet`, runs the test suite with the race detector, runs
-`golangci-lint`, and builds the static binary. It requires
+`golangci-lint`, builds the static binary, and checks `make install` in a
+temporary `DESTDIR`. It requires
 [golangci-lint v2](https://golangci-lint.run/docs/welcome/install/)
 built with a Go version that supports this project's Go sources. Race
 tests also require CGO and a C compiler on a platform supported by Go's

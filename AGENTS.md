@@ -22,6 +22,8 @@ unrelated work, including untracked files. Read applicable nested
   execution limits, and report rendering.
 - `Makefile` and `.golangci.yml`: build and CI checks. Build outputs belong
   in the ignored `bin/` directory.
+- `scripts/install-helper.sh`: the install, uninstall, and install-check
+  steps behind the Makefile's install targets.
 
 ## Implementation
 
